@@ -1,6 +1,7 @@
 # Project status and roadmap
 
-> **Early development:** until v1.0 there may be breaking changes between versions.
+> **Early development:** v1.0.0 (the first stable release) shipped in November 2026, so breaking changes between
+> versions are no longer expected.
 
 ## Roadmap
 
@@ -13,6 +14,11 @@
 | v0.5 | Deployment | [#127](https://github.com/fkauanGIT/StealthDesk/issues/127) |
 | v0.6 | Remote terminal | [#26](https://github.com/fkauanGIT/StealthDesk/issues/26) |
 | v0.7 | Remote desktop (MVP) | [#27](https://github.com/fkauanGIT/StealthDesk/issues/27) |
+| v0.8 | Remote desktop extras | [#226](https://github.com/fkauanGIT/StealthDesk/issues/226) |
+| v1.0 | First stable release | [milestone](https://github.com/fkauanGIT/StealthDesk/milestone/15) |
+| v1.1 | Remote file manager | [#269](https://github.com/fkauanGIT/StealthDesk/issues/269) |
+| v1.2 | Power management | [#292](https://github.com/fkauanGIT/StealthDesk/issues/292) |
+| v1.3 | Remote logs | [#298](https://github.com/fkauanGIT/StealthDesk/issues/298) |
 
 The [project board](https://github.com/users/fkauanGIT/projects/3) shows the backlog and what's in progress, and each
 [release](https://github.com/fkauanGIT/StealthDesk/releases) has its notes.
@@ -107,4 +113,47 @@ driving a device's desktop from the browser.
 - A desktop client the agent keeps running in every Windows session, built and shipped with the agent in one zip
 - Tested end to end on Windows: a real agent and the server, through a browser
 
-Next up: **v0.8**, remote desktop extras.
+**v0.8 - Remote desktop extras** ([#226](https://github.com/fkauanGIT/StealthDesk/issues/226)) is complete: more
+control and visibility during a remote control session.
+
+- `device.remote-control.block-input` blocks and unblocks the device's own mouse and keyboard during a session, so
+  only the viewer drives it; the device's own input works again as soon as it's turned off or the session ends
+- A privacy screen, under `.interact`: blanks the device's own displays while the viewer keeps seeing the real
+  desktop, lifting automatically when the session ends
+- The viewer is told when the device's own Windows session locks, unlocks, switches user or signs out
+- A still preview of the device's desktop before connecting, under a new `device.desktop-preview.read` permission,
+  which the server can turn off entirely
+- A toolbar showing frames per second, outgoing bandwidth and round-trip latency while a session is open
+- A per-user preference for the "a session started/ended" notification, overridable by the tenant's own default
+- A video stream mode for fast-changing content, decoded with the browser's own WebCodecs API
+
+**v1.0 - First stable release** ([milestone](https://github.com/fkauanGIT/StealthDesk/milestone/15)) is complete:
+three stability fixes and the start of the file manager, with nothing else new, as the deliberate bar for calling
+the server stable.
+
+- Unblocking a device's input during remote control always works now, since only the thread that blocked it may
+  unblock it again
+- A second remote control session on the same device keeps reporting session changes instead of silently stopping
+- ffmpeg's own stderr is now logged when it exits unexpectedly, to diagnose the video mode's rare black screen
+- Browse a device's filesystem from the browser, under a new `device.file-manager.read` permission, and download a
+  file from it, streamed in chunks under a `FileManager:MaxDownloadSizeBytes` limit
+
+**v1.1 - Remote file manager** ([#269](https://github.com/fkauanGIT/StealthDesk/issues/269)) is complete: the rest
+of the file manager, for moving files onto and off of a device.
+
+- Download a whole folder as a zip, built on the device before any byte reaches the server, against the same
+  download size limit as a single file
+- Upload a file to the current folder, under a new `device.file-manager.write` permission, streamed to the agent
+  under a separate `FileManager:MaxUploadSizeBytes` limit
+- Create a new, empty folder, and delete a file or folder (with its contents, behind a confirmation), both under
+  `device.file-manager.write`
+
+**v1.2 - Power management** ([#292](https://github.com/fkauanGIT/StealthDesk/issues/292)) is complete: restarting,
+shutting down and waking a device without touching it in person.
+
+- Restart or shut down an online device from its page, under a new `device.power.manage` permission, behind a
+  confirmation
+- Wake an offline device over the network (Wake-on-LAN), under a new `device.wake.send` permission: another online
+  device sharing the target's public address broadcasts the magic packet, since the target itself can't
+
+Next up: **v1.3**, remote logs.
