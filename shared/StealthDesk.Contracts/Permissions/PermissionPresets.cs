@@ -86,6 +86,7 @@ public static class PermissionPresets
       PermissionNames.DeviceClipboardWrite,
       PermissionNames.DevicePowerManage,
       PermissionNames.DeviceWakeSend,
+      PermissionNames.DeviceLogsRead,
     ],
     [AgentInstaller] =
     [

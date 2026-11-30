@@ -105,6 +105,23 @@ else
                 }
             </div>
         }
+        @if (canReadLogs)
+        {
+            <div class="sd-push sd-device-actions">
+                @if (device.IsOnline)
+                {
+                    <a class="sd-btn sd-btn--secondary" href="devices/@device.Id/logs">
+                        <SdIcon Name="IconName.Logs" />
+                        Logs
+                    </a>
+                }
+                else
+                {
+                    <SdButton Variant="ButtonVariant.Secondary" Icon="IconName.Logs" Disabled="true" aria-describedby="logs-offline">Logs</SdButton>
+                    <span id="logs-offline" class="sd-muted">Available when the device is online</span>
+                }
+            </div>
+        }
         @if (canManagePower && device.IsOnline)
         {
             <div class="sd-push sd-device-actions">
@@ -272,6 +289,7 @@ else
     private bool canBrowseFiles;
     private bool canManagePower;
     private bool canSendWake;
+    private bool canReadLogs;
     private bool actionsChecked;
     private bool canAssignGroups;
     private bool choosingGroups;
@@ -320,6 +338,7 @@ else
         canBrowseFiles = false;
         canManagePower = false;
         canSendWake = false;
+        canReadLogs = false;
         await CheckActionsAsync();
 
         var user = AuthenticationState is null ? null : (await AuthenticationState).User;
@@ -416,6 +435,7 @@ else
         canBrowseFiles = actions is { Accepted: true, Value.BrowseFiles: true };
         canManagePower = actions is { Accepted: true, Value.ManagePower: true };
         canSendWake = actions is { Accepted: true, Value.SendWake: true };
+        canReadLogs = actions is { Accepted: true, Value.ReadLogs: true };
     }
 
     private void RequestPower(PowerAction action)

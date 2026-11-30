@@ -407,6 +407,14 @@ public class PermissionMatrixTests
     {
       Refusal = Refusal.NotFound,
     },
+    new(HttpMethod.Get, "/api/v1/devices/{id:guid}/logs", PermissionNames.DeviceLogsRead, (w, _) => Task.FromResult(new Call(HttpMethod.Get, Routes.DeviceLogs(w.Device))))
+    {
+      Refusal = Refusal.NotFound,
+    },
+    new(HttpMethod.Get, "/api/v1/devices/{id:guid}/logs/download", PermissionNames.DeviceLogsRead, (w, _) => Task.FromResult(new Call(HttpMethod.Get, Routes.DeviceLogDownload(w.Device, "agent.log"))))
+    {
+      Refusal = Refusal.NotFound,
+    },
 
     // Device groups.
     Get("/api/v1/device-groups", PermissionNames.TenantDeviceGroupsRead, (w, _) => Path(w.InTenant(Routes.DeviceGroups))),
@@ -796,5 +804,14 @@ public class PermissionMatrixTests
 
     public override Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Accept(true));
+
+    public override Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>
+      Task.FromResult(GatewayReply.Accept<IReadOnlyList<LogFileGroup>>([new LogFileGroup("Agent", [new LogFileEntry("agent.log", 3, DateTimeOffset.UtcNow)])]));
+
+    public override Task<GatewayReply<FileDownloadInfo>> StartLogFileDownload(Guid transferId, string fileName, CancellationToken cancellationToken)
+    {
+      _ = Channel!.Server.SendFileChunks(transferId, Chunks());
+      return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(Exists: true, fileName, 3)));
+    }
   }
 }

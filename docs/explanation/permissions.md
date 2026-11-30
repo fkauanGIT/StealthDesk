@@ -56,6 +56,12 @@ permissions, and is part of the **Device Superuser** preset.
 against the target device, even while it's offline; it is separate from `device.power.manage` and from reading the
 device, and is part of the **Device Superuser** preset.
 
+## Remote logs
+
+`device.logs.read` lets someone [view or download a device's own log files](../guides/remote-logs.md): the
+agent's own rolling daily log, and any desktop client session's. Separate from reading the device (`device.read`)
+and from the other device permissions, and part of the **Device Superuser** preset.
+
 ## Where they are checked
 
 Every API route and dashboard hub method checks its permission, and the device list, each device and live updates

@@ -102,6 +102,7 @@ public class DeviceActionsTests
     [PermissionNames.DeviceFileManagerRead] = x => x.BrowseFiles,
     [PermissionNames.DevicePowerManage] = x => x.ManagePower,
     [PermissionNames.DeviceWakeSend] = x => x.SendWake,
+    [PermissionNames.DeviceLogsRead] = x => x.ReadLogs,
   };
 
   public static TheoryData<string> RemoteControlPermissions => [.. RemoteControlActions.Keys];

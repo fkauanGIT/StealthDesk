@@ -126,7 +126,8 @@ public sealed class DashboardHub(
       BrowseFiles: await MayAsync(device, PermissionNames.DeviceFileManagerRead),
       UploadFiles: await MayAsync(device, PermissionNames.DeviceFileManagerWrite),
       ManagePower: await MayAsync(device, PermissionNames.DevicePowerManage),
-      SendWake: await MayAsync(device, PermissionNames.DeviceWakeSend)));
+      SendWake: await MayAsync(device, PermissionNames.DeviceWakeSend),
+      ReadLogs: await MayAsync(device, PermissionNames.DeviceLogsRead)));
   }
 
   /// <summary>Starts recording a visit to the device's remote features, ending any visit of this connection before.</summary>

@@ -120,4 +120,15 @@ public interface IAgentCallbacks
   /// wake another device that shares it. Not the target's own agent: that one is offline, which is why it was asked.
   /// </summary>
   Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken);
+
+  /// <summary>The agent's own log files (its own, and any desktop client session's), grouped by what wrote them.</summary>
+  Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Starts downloading one of the files <see cref="ListLogFiles"/> listed, matched by its exact name; refused for
+  /// any other name, so this can't become a way to read a file outside the log folder. Its bytes follow separately
+  /// through <see cref="IAgentGateway.SendFileChunks"/>, matched to this call by <paramref name="transferId"/>,
+  /// which the server generates before asking.
+  /// </summary>
+  Task<GatewayReply<FileDownloadInfo>> StartLogFileDownload(Guid transferId, string fileName, CancellationToken cancellationToken);
 }

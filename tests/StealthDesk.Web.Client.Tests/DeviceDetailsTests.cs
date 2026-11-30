@@ -343,6 +343,44 @@ public class DeviceDetailsTests : BunitContext
     Assert.DoesNotContain("Wake packet sent", page.Markup);
   }
 
+  [Fact]
+  public void WithThePermissionAndOnline_TheLogsLink_IsShown()
+  {
+    var device = Detailed();
+    _api.RespondWith(device);
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, ReadLogs: true));
+
+    var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
+
+    page.WaitForAssertion(() => Assert.Contains(page.FindAll("a"), x => x.TextContent.Trim() == "Logs"));
+  }
+
+  [Fact]
+  public void WithoutThePermission_TheLogsLink_IsNotShown()
+  {
+    var device = Detailed();
+    _api.RespondWith(device);
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, ReadLogs: false));
+
+    var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
+
+    page.WaitForAssertion(() => Assert.Equal("FRONT-DESK", page.Find("h1").TextContent));
+    Assert.DoesNotContain("Logs", page.Markup);
+  }
+
+  [Fact]
+  public void WithThePermission_ButOffline_TheLogsAreDisabled()
+  {
+    var device = Detailed() with { IsOnline = false };
+    _api.RespondWith(device);
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, ReadLogs: true));
+
+    var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
+
+    page.WaitForAssertion(() => Assert.Contains(page.FindAll("button"), x => x.TextContent.Trim() == "Logs"));
+    Assert.DoesNotContain(page.FindAll("a"), x => x.TextContent.Trim() == "Logs");
+  }
+
   private static AngleSharp.Dom.IElement Button(IRenderedComponent<DeviceDetails> page, string text) =>
     page.FindAll("button").First(x => x.TextContent.Trim() == text);
 

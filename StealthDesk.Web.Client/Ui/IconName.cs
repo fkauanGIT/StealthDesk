@@ -28,4 +28,5 @@ public enum IconName
   Folder,
   Power,
   Wake,
+  Logs,
 }

@@ -355,6 +355,79 @@ public static class DeviceEndpoints
       return Results.Ok();
     }).RequireAuthorization().ChecksPermission(PermissionNames.DeviceWakeSend);
 
+    endpoints.MapGet($"{Routes.Devices}/{{id:guid}}/logs", async (
+      Guid id,
+      ClaimsPrincipal user,
+      IAuthorizationService authorization,
+      IAgentCalls agents,
+      StealthDeskDb db,
+      CancellationToken cancellationToken) =>
+    {
+      var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+      if (device is null || !(await authorization.AuthorizeAsync(user, device, PermissionPolicies.For(PermissionNames.DeviceLogsRead))).Succeeded)
+      {
+        return Results.NotFound();
+      }
+
+      var listing = await agents.CallAsync(device.Id, (agent, token) => agent.ListLogFiles(token), cancellationToken);
+      if (!listing.Accepted)
+      {
+        return Results.NotFound();
+      }
+
+      return Results.Ok(listing.Value);
+    }).RequireAuthorization().ChecksPermission(PermissionNames.DeviceLogsRead);
+
+    endpoints.MapGet($"{Routes.Devices}/{{id:guid}}/logs/download", async (
+      Guid id,
+      string fileName,
+      ClaimsPrincipal user,
+      IAuthorizationService authorization,
+      IAgentCalls agents,
+      IFileTransfers transfers,
+      StealthDeskDb db,
+      HttpContext httpContext,
+      CancellationToken cancellationToken) =>
+    {
+      var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+      if (device is null || !(await authorization.AuthorizeAsync(user, device, PermissionPolicies.For(PermissionNames.DeviceLogsRead))).Succeeded)
+      {
+        return Results.NotFound();
+      }
+
+      // Begun before asking the agent: its bytes can start arriving on another connection before this call returns.
+      var transferId = Guid.NewGuid();
+      using var transfer = transfers.Begin(transferId);
+      var info = await agents.CallAsync(device.Id, (agent, token) => agent.StartLogFileDownload(transferId, fileName, token), cancellationToken);
+      if (!info.Accepted || !info.Value!.Exists)
+      {
+        return Results.NotFound();
+      }
+
+      var response = httpContext.Response;
+      response.ContentType = "text/plain";
+      response.Headers.ContentDisposition =
+        new ContentDispositionHeaderValue("attachment") { FileNameStar = info.Value.FileName }.ToString();
+
+      try
+      {
+        await foreach (var chunk in transfer.ReadChunks(cancellationToken))
+        {
+          await response.Body.WriteAsync(chunk, cancellationToken);
+        }
+      }
+      catch (TimeoutException) when (!response.HasStarted)
+      {
+        return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
+      }
+      catch (Exception) when (!response.HasStarted)
+      {
+        return Results.StatusCode(StatusCodes.Status502BadGateway);
+      }
+
+      return Results.Empty;
+    }).RequireAuthorization().ChecksPermission(PermissionNames.DeviceLogsRead);
+
     return endpoints;
   }
 

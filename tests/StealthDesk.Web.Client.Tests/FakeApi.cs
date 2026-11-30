@@ -37,6 +37,9 @@ internal sealed class FakeApi : HttpMessageHandler
       Content = new StringContent("<!DOCTYPE html><html></html>", Encoding.UTF8, "text/html"),
     });
 
+  public void RespondWithText(string text) =>
+    Send(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "text/plain") });
+
   public HttpClient CreateClient() => new(this) { BaseAddress = new Uri("http://localhost/") };
 
   protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

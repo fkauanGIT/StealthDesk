@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using StealthDesk.Agent.Core.DesktopClients;
 using StealthDesk.Agent.Core.Files;
 using StealthDesk.Agent.Core.Inventory;
+using StealthDesk.Agent.Core.Logs;
 using StealthDesk.Agent.Core.Power;
 using StealthDesk.Agent.Core.Terminal;
 using StealthDesk.Agent.Core.Wake;
@@ -23,6 +24,7 @@ public sealed class AgentCallbacks(
   IFileManager files,
   IPowerControl power,
   IWakeSender wake,
+  ILogFiles logs,
   IRealtimeChannel<IAgentGateway> channel,
   ILogger<AgentCallbacks> logger) : IAgentCallbacks
 {
@@ -68,17 +70,17 @@ public sealed class AgentCallbacks(
     if (prepared.Exists)
     {
       // Not awaited: the bytes race the answer over a separate hub call, matched by transferId.
-      _ = SendFileAsync(transferId, prepared);
+      _ = SendFileAsync(transferId, prepared, files.ReadFile);
     }
 
     return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(prepared.Exists, prepared.FileName, prepared.SizeBytes)));
   }
 
-  private async Task SendFileAsync(Guid transferId, PreparedDownload prepared)
+  private async Task SendFileAsync(Guid transferId, PreparedDownload prepared, Func<string, CancellationToken, IAsyncEnumerable<byte[]>> readFile)
   {
     try
     {
-      await channel.Server.SendFileChunks(transferId, files.ReadFile(prepared.SourcePath, CancellationToken.None));
+      await channel.Server.SendFileChunks(transferId, readFile(prepared.SourcePath, CancellationToken.None));
     }
     catch (Exception ex)
     {
@@ -164,6 +166,23 @@ public sealed class AgentCallbacks(
 
   public async Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
     Reply(await wake.SendMagicPacket(macAddress));
+
+  public Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>
+    Task.FromResult(GatewayReply.Accept(logs.List()));
+
+  public Task<GatewayReply<FileDownloadInfo>> StartLogFileDownload(Guid transferId, string fileName, CancellationToken cancellationToken)
+  {
+    var prepared = logs.PrepareDownload(fileName);
+    if (prepared.Exists)
+    {
+      // Not awaited: the bytes race the answer over a separate hub call, matched by transferId, the same as a
+      // file manager download. Reads with logs.ReadFile, not files.ReadFile: today's file is still open for the
+      // agent's own logger to append to, which only the more permissive sharing that one opens with tolerates.
+      _ = SendFileAsync(transferId, prepared, logs.ReadFile);
+    }
+
+    return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(prepared.Exists, prepared.FileName, prepared.SizeBytes)));
+  }
 
   private static GatewayReply<T> Reply<T>(Outcome<T> outcome) =>
     outcome.Succeeded ? GatewayReply.Accept(outcome.Value!) : GatewayReply.Refuse<T>(outcome.Error);

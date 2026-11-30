@@ -1,0 +1,211 @@
+@page "/devices/{Id:guid}/logs"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Net
+@inject DeviceStore Store
+@inject HttpClient Http
+@inject ILiveUpdates Live
+
+<PageTitle>Logs · @(device?.Name ?? "Device") · StealthDesk</PageTitle>
+
+<a class="sd-back" href="devices/@Id">
+    <SdIcon Name="IconName.Back" Size="16" />
+    @(device?.Name ?? "Device")
+</a>
+
+@if (lookup is null)
+{
+    <SdLoading Text="Loading device..." />
+}
+else if (device is null)
+{
+    <SdAlert>Could not load the device. Check that the server is running.</SdAlert>
+}
+else
+{
+    <header class="sd-page-header">
+        <div>
+            <h1 class="sd-page-title">Logs</h1>
+            <p class="sd-muted">@device.Name</p>
+        </div>
+    </header>
+
+    @if (loading)
+    {
+        <SdLoading Text="Loading log files..." />
+    }
+    else if (error is not null)
+    {
+        <SdAlert>@error</SdAlert>
+    }
+    else if (groups is { Count: 0 })
+    {
+        <SdEmptyState Title="No log files">This device hasn't written any log file yet.</SdEmptyState>
+    }
+    else if (groups is not null)
+    {
+        <div class="sd-grid" style="--sd-grid-min: 240px">
+            @foreach (var group in groups)
+            {
+                <SdCard Title="@group.Source">
+                    @foreach (var file in group.Files)
+                    {
+                        <p @key="file.Name">
+                            <button type="button" class="sd-link-button" @onclick="() => SelectAsync(file)">@file.Name</button>
+                            <br />
+                            <span class="sd-muted">@FormatSize(file.SizeBytes) · @file.ModifiedAt.ToLocalTime().ToString("g")</span>
+                        </p>
+                    }
+                </SdCard>
+            }
+        </div>
+    }
+
+    @if (selected is not null)
+    {
+        <SdCard Title="@selected.Name">
+            <div class="sd-file-upload">
+                <input type="search" placeholder="Filter lines" @bind="filter" @bind:event="oninput" />
+                <a class="sd-btn sd-btn--ghost" href="@Routes.DeviceLogDownload(Id, selected.Name)" download>
+                    <SdIcon Name="IconName.Download" Size="16" />
+                    Download
+                </a>
+            </div>
+            @if (contentLoading)
+            {
+                <SdLoading Text="Loading..." />
+            }
+            else if (contentError is not null)
+            {
+                <SdAlert>@contentError</SdAlert>
+            }
+            else
+            {
+                <pre class="sd-log-json">@FilteredContent()</pre>
+            }
+        </SdCard>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private DeviceLookup? lookup;
+    private DeviceSummary? device;
+    private IReadOnlyList<LogFileGroup>? groups;
+    private bool loading;
+    private string? error;
+    private LogFileEntry? selected;
+    private string? content;
+    private bool contentLoading;
+    private string? contentError;
+    private string filter = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        Live.StateChanged += OnLiveChanged;
+        _ = Live.StartAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        lookup = await Store.FindAsync(Id);
+        device = lookup.Device;
+        if (device is not null && groups is null)
+        {
+            await LoadGroupsAsync();
+        }
+    }
+
+    private async Task LoadGroupsAsync()
+    {
+        loading = true;
+        error = null;
+        StateHasChanged();
+        try
+        {
+            groups = await Http.GetFromJsonAsync<IReadOnlyList<LogFileGroup>>(Routes.DeviceLogs(Id));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
+        {
+            error = "Could not load the log files. Check that the device is online.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task SelectAsync(LogFileEntry file)
+    {
+        selected = file;
+        content = null;
+        contentError = null;
+        filter = string.Empty;
+        contentLoading = true;
+        StateHasChanged();
+        try
+        {
+            using var response = await Http.GetAsync(Routes.DeviceLogDownload(Id, file.Name));
+            // A later click may have moved on while this one was in flight: its answer isn't for this file any more.
+            if (selected != file)
+            {
+                return;
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                content = await response.Content.ReadAsStringAsync();
+            }
+            else
+            {
+                contentError = response.StatusCode == HttpStatusCode.NotFound
+                    ? "The device went offline, or the file is gone."
+                    : "Could not load the log file.";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            if (selected == file)
+            {
+                contentError = "Could not load the log file. Check that the device is online.";
+            }
+        }
+        finally
+        {
+            if (selected == file)
+            {
+                contentLoading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private string FilteredContent()
+    {
+        if (content is null)
+        {
+            return string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(filter))
+        {
+            return content;
+        }
+
+        var lines = content.Split('\n').Where(line => line.Contains(filter, StringComparison.OrdinalIgnoreCase));
+        return string.Join('\n', lines);
+    }
+
+    private void OnLiveChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Live.StateChanged -= OnLiveChanged;
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        _ => $"{bytes / 1024.0 / 1024:0.#} MB",
+    };
+}

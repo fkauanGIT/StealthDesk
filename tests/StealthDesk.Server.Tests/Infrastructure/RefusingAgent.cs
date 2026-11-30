@@ -56,4 +56,10 @@ public class RefusingAgent : IAgentCallbacks
 
   public virtual Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
     Task.FromResult(GatewayReply.Refuse<bool>(NoAnswers));
+
+  public virtual Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>
+    Task.FromResult(GatewayReply.Refuse<IReadOnlyList<LogFileGroup>>(NoAnswers));
+
+  public virtual Task<GatewayReply<FileDownloadInfo>> StartLogFileDownload(Guid transferId, string fileName, CancellationToken cancellationToken) =>
+    Task.FromResult(GatewayReply.Refuse<FileDownloadInfo>(NoAnswers));
 }

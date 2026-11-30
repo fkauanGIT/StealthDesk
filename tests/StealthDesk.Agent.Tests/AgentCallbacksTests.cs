@@ -83,6 +83,44 @@ public class AgentCallbacksTests
   }
 
   [Fact]
+  public async Task TheServersLogsCall_ListsTheAgentsOwnLogFiles()
+  {
+    await using var services = Build(new FakeChannel(), out var dataRoot);
+    var logDirectory = Path.GetDirectoryName(services.GetRequiredService<IAgentPaths>().LogFile)!;
+    Directory.CreateDirectory(logDirectory);
+    File.WriteAllText(Path.Combine(logDirectory, "agent.log"), "hello");
+
+    var reply = await services.GetRequiredService<IAgentCallbacks>().ListLogFiles(Cancel);
+
+    Assert.True(reply.Accepted, reply.Error);
+    var group = Assert.Single(reply.Value!);
+    Assert.Equal("Agent", group.Source);
+    Assert.Equal("agent.log", Assert.Single(group.Files).Name);
+    TryDelete(dataRoot);
+  }
+
+  [Fact]
+  public async Task TheServersLogDownloadCall_StreamsTheFile_OnlyWhenItWasListed()
+  {
+    await using var services = Build(new FakeChannel(), out var dataRoot);
+    var logDirectory = Path.GetDirectoryName(services.GetRequiredService<IAgentPaths>().LogFile)!;
+    Directory.CreateDirectory(logDirectory);
+    File.WriteAllText(Path.Combine(logDirectory, "agent.log"), "hello");
+    var callbacks = services.GetRequiredService<IAgentCallbacks>();
+
+    var refused = await callbacks.StartLogFileDownload(Guid.NewGuid(), "not-listed.log", Cancel);
+    var accepted = await callbacks.StartLogFileDownload(Guid.NewGuid(), "agent.log", Cancel);
+
+    Assert.True(refused.Accepted, refused.Error); // the call itself is accepted; the file just isn't there
+    Assert.False(refused.Value!.Exists);
+    Assert.True(accepted.Accepted, accepted.Error);
+    Assert.True(accepted.Value!.Exists);
+    Assert.Equal("agent.log", accepted.Value.FileName);
+    Assert.Equal(5, accepted.Value.SizeBytes);
+    TryDelete(dataRoot);
+  }
+
+  [Fact]
   public async Task TheServersTerminalCalls_RunPowerShell_AndItsOutputGoesOverTheConnection()
   {
     var channel = new FakeChannel();

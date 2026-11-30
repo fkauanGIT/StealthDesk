@@ -196,6 +196,12 @@ public sealed class UiAgent : IAsyncDisposable
 
     public Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Refuse<bool>(NoAnswers));
+
+    public Task<GatewayReply<IReadOnlyList<StealthDesk.Contracts.Devices.LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>
+      Task.FromResult(GatewayReply.Refuse<IReadOnlyList<StealthDesk.Contracts.Devices.LogFileGroup>>(NoAnswers));
+
+    public Task<GatewayReply<StealthDesk.Contracts.Devices.FileDownloadInfo>> StartLogFileDownload(Guid transferId, string fileName, CancellationToken cancellationToken) =>
+      Task.FromResult(GatewayReply.Refuse<StealthDesk.Contracts.Devices.FileDownloadInfo>(NoAnswers));
   }
 }
 
