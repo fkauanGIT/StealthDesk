@@ -70,7 +70,6 @@ Its pages are also in [`docs/`](docs/index.md), grouped by what you came to do:
   [using the file manager](docs/guides/file-manager.md),
   [restarting and shutting down a device](docs/guides/power-management.md),
   [waking a device over the network](docs/guides/wake-on-lan.md),
-  [viewing a device's logs](docs/guides/remote-logs.md),
   [backups](docs/guides/backup-and-restore.md), [upgrading](docs/guides/upgrading.md),
   [accounts](docs/guides/accounts.md), [email](docs/guides/email.md),
   [tenant settings](docs/guides/tenant-settings.md), [running the tests](docs/guides/running-the-tests.md) and
