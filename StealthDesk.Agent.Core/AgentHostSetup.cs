@@ -5,7 +5,7 @@ using StealthDesk.Agent.Core.Connection;
 using StealthDesk.Agent.Core.DesktopClients;
 using StealthDesk.Agent.Core.Files;
 using StealthDesk.Agent.Core.Heartbeat;
-using StealthDesk.Agent.Core.Logs;
+using StealthDesk.Agent.Core.LogFiles;
 using StealthDesk.Agent.Core.Settings;
 using StealthDesk.Agent.Core.Terminal;
 using StealthDesk.Agent.Core.Wake;
@@ -88,7 +88,7 @@ public static class AgentHostSetup
     services.AddSingleton<DesktopClientRemoteControl>();
     services.AddSingleton<IFileManager, FileManager>();
     services.AddSingleton<IWakeSender, WakeSender>();
-    services.AddSingleton<ILogFiles, LogFiles>();
+    services.AddSingleton<ILogFiles, AgentLogFiles>();
 
     services.AddSingleton(new Backoff(TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(3), TimeSpan.FromSeconds(15)));
     services.AddSingleton<HeartbeatService>();

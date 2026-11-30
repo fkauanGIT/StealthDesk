@@ -1,4 +1,4 @@
-using StealthDesk.Agent.Core.Logs;
+using StealthDesk.Agent.Core.LogFiles;
 using StealthDesk.Agent.Core.Settings;
 
 namespace StealthDesk.Agent.Tests;
@@ -94,7 +94,7 @@ public class LogFilesTests : IDisposable
     }
   }
 
-  private LogFiles Build() => new(new AgentPaths("tests", isDebugBuild: true, _root));
+  private AgentLogFiles Build() => new(new AgentPaths("tests", isDebugBuild: true, _root));
 
   private string LogsDirectory() => Path.Combine(_root, "StealthDesk", "Debug", "tests", "logs");
 

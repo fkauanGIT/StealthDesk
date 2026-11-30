@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 using StealthDesk.Agent.Core.DesktopClients;
 using StealthDesk.Agent.Core.Files;
 using StealthDesk.Agent.Core.Inventory;
-using StealthDesk.Agent.Core.Logs;
+using StealthDesk.Agent.Core.LogFiles;
 using StealthDesk.Agent.Core.Power;
 using StealthDesk.Agent.Core.Terminal;
 using StealthDesk.Agent.Core.Wake;
