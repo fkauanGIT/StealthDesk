@@ -124,6 +124,6 @@ Write-Host "--- Uninstall"
 cmd.exe /c (Get-ItemProperty $appsKey).UninstallString
 WaitFor "the service to be removed" { -not (Get-Service $service -ErrorAction SilentlyContinue) } 90
 WaitFor "the install folder to be removed" { -not (Test-Path $installFolder) } 30
-Check "the data folder is gone" (-not (Test-Path $dataFolder))
+WaitFor "the data folder to be removed" { -not (Test-Path $dataFolder) } 30
 Remove-Item $served
 Write-Host "All download checks passed."
