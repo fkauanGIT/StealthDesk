@@ -336,6 +336,7 @@ public class AgentCallbacksTests
       Assert.True(reply.Accepted, reply.Error);
       await UntilAsync(channel, () => channel.UploadResults.Any(x => x.TransferId == transferId));
       Assert.NotNull(channel.UploadResults.Single(x => x.TransferId == transferId).Error);
+      Assert.Empty(Directory.GetFiles(dataRoot)); // no truncated file, and no leftover temporary file either
     }
     finally
     {

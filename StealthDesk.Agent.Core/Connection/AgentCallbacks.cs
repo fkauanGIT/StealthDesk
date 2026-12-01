@@ -122,16 +122,16 @@ public sealed class AgentCallbacks(
 
     // Not awaited: the bytes are pulled, and the final outcome reported, over separate hub calls, both matched by
     // transferId. This answer only says the upload may begin.
-    _ = ReceiveFileAsync(transferId, prepared.TargetPath);
+    _ = ReceiveFileAsync(transferId, prepared.TargetPath, overwrite);
     return Task.FromResult(GatewayReply.Accept(transferId));
   }
 
-  private async Task ReceiveFileAsync(Guid transferId, string targetPath)
+  private async Task ReceiveFileAsync(Guid transferId, string targetPath, bool overwrite)
   {
     string? error = null;
     try
     {
-      await files.WriteFile(targetPath, channel.Server.ReadUploadChunks(transferId, CancellationToken.None), CancellationToken.None);
+      await files.WriteFile(targetPath, channel.Server.ReadUploadChunks(transferId, CancellationToken.None), overwrite, CancellationToken.None);
     }
     catch (Exception ex)
     {

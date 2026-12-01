@@ -63,8 +63,13 @@ public interface IFileManager
   /// </summary>
   PreparedUpload PrepareUpload(string directoryPath, string fileName, bool overwrite);
 
-  /// <summary>Writes <paramref name="chunks"/> to <paramref name="path"/>, replacing whatever was there.</summary>
-  Task WriteFile(string path, IAsyncEnumerable<byte[]> chunks, CancellationToken cancellationToken);
+  /// <summary>
+  /// Writes <paramref name="chunks"/> into a new file at <paramref name="path"/>. <paramref name="overwrite"/>
+  /// replaces whatever is there once every byte has arrived, never before; without it, a file that appeared since
+  /// <see cref="PrepareUpload"/> checked fails the write instead of being silently replaced. Either way, a failed
+  /// or cancelled write leaves <paramref name="path"/> exactly as it was: nothing partial under its name.
+  /// </summary>
+  Task WriteFile(string path, IAsyncEnumerable<byte[]> chunks, bool overwrite, CancellationToken cancellationToken);
 
   /// <summary>Creates an empty directory named <paramref name="name"/> inside <paramref name="directoryPath"/>.</summary>
   CreateDirectoryResult CreateDirectory(string directoryPath, string name);
@@ -204,12 +209,40 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
     return PreparedUpload.Accept(targetPath);
   }
 
-  public async Task WriteFile(string path, IAsyncEnumerable<byte[]> chunks, CancellationToken cancellationToken)
+  public async Task WriteFile(string path, IAsyncEnumerable<byte[]> chunks, bool overwrite, CancellationToken cancellationToken)
   {
-    await using var stream = File.Create(path);
-    await foreach (var chunk in chunks.WithCancellation(cancellationToken))
+    // Staged in the system's temp folder, so nothing ever appears under the final name until every byte is in. A
+    // destination on another drive makes the final move a copy rather than an instant rename; correctness matters
+    // more here than that cost.
+    var tempPath = Path.Combine(Path.GetTempPath(), $"stealthdesk-upload-{Guid.NewGuid():N}.tmp");
+    try
     {
-      await stream.WriteAsync(chunk, cancellationToken);
+      await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write))
+      {
+        await foreach (var chunk in chunks.WithCancellation(cancellationToken))
+        {
+          await stream.WriteAsync(chunk, cancellationToken);
+        }
+      }
+
+      File.Move(tempPath, path, overwrite);
+    }
+    catch
+    {
+      TryDeleteTempUpload(tempPath);
+      throw;
+    }
+  }
+
+  private void TryDeleteTempUpload(string tempPath)
+  {
+    try
+    {
+      File.Delete(tempPath);
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+    {
+      logger.LogDebug(ex, "Couldn't delete the temporary upload {Path}.", tempPath);
     }
   }
 
