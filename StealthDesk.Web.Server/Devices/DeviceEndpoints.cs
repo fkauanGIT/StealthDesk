@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 using StealthDesk.Contracts.Devices;
 using StealthDesk.Contracts.Permissions;
@@ -197,6 +198,14 @@ public static class DeviceEndpoints
       if (maxSize > 0 && httpContext.Request.ContentLength is { } declaredLength && declaredLength > maxSize)
       {
         return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+      }
+
+      // Kestrel's own default (30,000,000 bytes) would cut the body off before this setting is ever consulted;
+      // raise it to match. Read-only for HTTP/2 and HTTP/3, which enforce Kestrel's configured default instead.
+      var sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+      if (sizeFeature is { IsReadOnly: false })
+      {
+        sizeFeature.MaxRequestBodySize = maxSize > 0 ? maxSize : null;
       }
 
       // Begun, and fed, before asking the agent: its own bytes can start arriving on another connection before

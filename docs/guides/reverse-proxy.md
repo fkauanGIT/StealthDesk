@@ -55,9 +55,14 @@ server {
     ssl_certificate     /etc/letsencrypt/live/desk.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/desk.example.com/privkey.pem;
 
+    # Nginx's own default is 1 MB, well under what the file manager allows (FileManager:MaxUploadSizeBytes, 2 GiB
+    # by default): match it, and don't buffer the body to disk first, so a large upload streams through.
+    client_max_body_size 2048m;
+
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
+        proxy_request_buffering off;
 
         # WebSockets, for the agents' and the browsers' live connections.
         proxy_set_header Upgrade $http_upgrade;
