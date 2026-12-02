@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using StealthDesk.Contracts.Permissions;
 using StealthDesk.Web.Server.Permissions;
 using StealthDesk.Web.Server.Email;
+using StealthDesk.Web.Server.Logging;
 
 namespace StealthDesk.Web.Server.Accounts;
 
@@ -87,7 +88,7 @@ public sealed class Registration(
 
     if (!await IsOpenAsync(cancellationToken))
     {
-      logger.LogWarning("Registration refused for {Email}: registration is closed.", email);
+      logger.LogWarning("Registration refused for {Email}: registration is closed.", LogText.Clean(email));
       return new RegistrationResult(
         IdentityResult.Failed(new IdentityError { Code = RegistrationResult.ClosedCode, Description = "Registration is closed." }),
         null);
@@ -120,7 +121,7 @@ public sealed class Registration(
 
     logger.LogInformation(
       "Registered {Email} in a new tenant{Role}.",
-      email,
+      LogText.Clean(email),
       serverAdministrator ? " as the server administrator" : string.Empty);
 
     return new RegistrationResult(created, user);
