@@ -7,6 +7,7 @@ using StealthDesk.Contracts.Devices;
 using StealthDesk.Contracts.Permissions;
 using StealthDesk.Contracts.RemoteControl;
 using StealthDesk.Web.Server.Gateway;
+using StealthDesk.Web.Server.Logging;
 using StealthDesk.Web.Server.Permissions;
 using StealthDesk.Web.Server.RemoteControl;
 
@@ -114,7 +115,7 @@ public static class DeviceEndpoints
       CancellationToken cancellationToken) =>
     {
       var logger = loggerFactory.CreateLogger("StealthDesk.Web.Server.Devices.FileDownload");
-      logger.LogInformation("Download requested: device {DeviceId}, path {Path}.", id, path);
+      logger.LogInformation("Download requested: device {DeviceId}, path {Path}.", id, LogText.Clean(path));
 
       var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
       if (device is null || !(await authorization.AuthorizeAsync(user, device, PermissionPolicies.For(PermissionNames.DeviceFileManagerRead))).Succeeded)

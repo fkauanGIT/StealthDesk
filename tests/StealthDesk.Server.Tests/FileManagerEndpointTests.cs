@@ -86,6 +86,25 @@ public class FileManagerEndpointTests
   }
 
   [Fact]
+  public async Task Download_WithALineBreakInThePath_LogsOneLine()
+  {
+    var logs = new CapturedLogs(Microsoft.Extensions.Logging.LogLevel.Information);
+    using var server = ServerHost.InMemory().WithServices(services => services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs));
+    await using var agent = await TestAgent.ConnectAsync(server, callbacks: new FileDownloadAgent(content: null, "gone.txt"));
+    var deviceId = Guid.NewGuid();
+    Assert.True((await agent.ReportAsync(TestAgent.Report(deviceId))).Accepted);
+    var client = await ClientForAsync(server, "tech-log@example.com", (server, user) =>
+      TestPermissions.AssignAsync(server, user, PermissionNames.DeviceFileManagerRead, PermissionScopeKind.Tenant, user.TenantId));
+
+    await client.GetAsync(Routes.DeviceFileDownload(deviceId, "C:\\gone.txt\r\nFORGED: the server did this"), Cancel);
+
+    var entry = Assert.Single(logs.All, x => x.Contains("Download requested"));
+    Assert.Contains("gone.txt", entry);
+    Assert.DoesNotContain('\n', entry);
+    Assert.DoesNotContain('\r', entry);
+  }
+
+  [Fact]
   public async Task Download_AFileAboveTheLimit_IsTooLarge()
   {
     using var server = (await ServerHost.OnPostgresAsync()).With("FileManager:MaxDownloadSizeBytes", "2");

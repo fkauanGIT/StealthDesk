@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using StealthDesk.Contracts.Accounts;
+using StealthDesk.Web.Server.Logging;
 using StealthDesk.Web.Server.Permissions;
 
 namespace StealthDesk.Web.Server.Accounts;
@@ -192,7 +193,7 @@ public static class ExternalLoginEndpoints
 
       // Removing a login changes the security stamp, unlike adding one; this session keeps a renewed cookie.
       await ManageEndpoints.RefreshCookieAsync(context, signIn, user);
-      logger.LogInformation("User {UserId} removed a {Provider} login.", user.Id, provider);
+      logger.LogInformation("User {UserId} removed a {Provider} login.", user.Id, LogText.Clean(provider));
       return Results.NoContent();
     });
 

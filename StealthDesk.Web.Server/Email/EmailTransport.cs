@@ -1,6 +1,7 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
+using StealthDesk.Web.Server.Logging;
 
 namespace StealthDesk.Web.Server.Email;
 
@@ -54,7 +55,7 @@ public sealed class EmailTransport(
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
-      logger.LogError(ex, "Failed to send \"{Subject}\" to {To}.", message.Subject, message.To);
+      logger.LogError(ex, "Failed to send \"{Subject}\" to {To}.", LogText.Clean(message.Subject), LogText.Clean(message.To));
       return new EmailDelivery(EmailDeliveryStatus.Failed, ex.Message);
     }
   }
@@ -70,11 +71,11 @@ public sealed class EmailTransport(
         // The links as a browser would open them: copied from the HTML they would keep "&amp;" and break.
         logger.LogInformation(
           "Email sending is disabled; this message was not sent.\nTo: {To}\nSubject: {Subject}\nLinks:\n{Links}",
-          message.To, message.Subject, string.Join("\n", EmailLinks.In(message.HtmlBody)));
+          LogText.Clean(message.To), LogText.Clean(message.Subject), string.Join("\n", EmailLinks.In(message.HtmlBody).Select(LogText.Clean)));
       }
       else
       {
-        logger.LogInformation("Email sending is disabled; \"{Subject}\" to {To} was not sent.", message.Subject, message.To);
+        logger.LogInformation("Email sending is disabled; \"{Subject}\" to {To} was not sent.", LogText.Clean(message.Subject), LogText.Clean(message.To));
       }
 
       return new EmailDelivery(EmailDeliveryStatus.Disabled);
@@ -109,7 +110,7 @@ public sealed class EmailTransport(
 
     await client.SendAsync(mime, cancellationToken);
     await client.DisconnectAsync(quit: true, cancellationToken);
-    logger.LogInformation("Sent \"{Subject}\" to {To}.", message.Subject, message.To);
+    logger.LogInformation("Sent \"{Subject}\" to {To}.", LogText.Clean(message.Subject), LogText.Clean(message.To));
     return EmailDelivery.Sent;
   }
 }
