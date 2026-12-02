@@ -1,5 +1,7 @@
 # Contributing
 
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 Every change starts from an issue, lives on its own branch, and reaches `main` through a pull request.
 
 ```
