@@ -64,3 +64,7 @@ certificate protects them; the server itself warns about this in production when
 
 StealthDesk hasn't had an independent security review. Treat the points above as what the code does today, not as
 a guarantee.
+
+To report a vulnerability, follow the
+[security policy](https://github.com/fkauanGIT/StealthDesk/blob/main/SECURITY.md): reports are private, never a
+public issue.

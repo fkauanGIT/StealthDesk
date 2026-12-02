@@ -11,7 +11,8 @@ the server, which tracks every device and lets technicians reach them from the b
 
 > **Early development:** v1.0.0 (the first stable release) shipped in November 2026, so breaking changes between
 > versions are no longer expected, but StealthDesk hasn't had an independent security review yet. See the
-> [security model](docs/explanation/security.md) for what protects a tenant's devices and data today.
+> [security model](docs/explanation/security.md) for what protects a tenant's devices and data today. To report a
+> vulnerability, see the [security policy](SECURITY.md).
 
 ## Project Status
 
