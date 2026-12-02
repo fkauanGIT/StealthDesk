@@ -59,7 +59,7 @@ services:
       start_period: 30s
 
   telemetry:
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.4
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6
     profiles: [telemetry]
     restart: unless-stopped
     ports:
