@@ -152,7 +152,7 @@ jobs:
 
           $ffmpegVersion = "9.0.2"
           $ffmpegSha256 = "60F467265B1E312373DBCD92200C2618A74850F98D3D078E94296BB3FA2047BA"
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-$ffmpegVersion-essentials_build.zip" -OutFile ffmpeg.zip
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-$ffmpegVersion-essentials_build.zip" -OutFile ffmpeg.zip -MaximumRetryCount 5 -RetryIntervalSec 10
           $actual = (Get-FileHash -Algorithm SHA256 ffmpeg.zip).Hash
           if ($actual -ne $ffmpegSha256) { throw "ffmpeg.zip's hash is $actual, expected $ffmpegSha256." }
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extracted
