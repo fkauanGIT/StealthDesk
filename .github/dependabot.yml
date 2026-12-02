@@ -18,6 +18,19 @@ updates:
       nuget-security:
         applies-to: security-updates
         patterns: [ "*" ]
+    ignore:
+      # Microsoft.* and System.* packages follow the .NET version (10.0.x). Their next major is .NET 11,
+      # which is a migration done by hand, like the base images below. Patches and minors still come in.
+      - dependency-name: "Microsoft.*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "System.*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "Serilog.Extensions.Hosting"
+        update-types: [ "version-update:semver-major" ]
+      # Majors that changed an API this code calls (found when the first grouped PR failed to build).
+      # Each one is taken on its own, with the code change it needs.
+      - dependency-name: "MailKit"
+        update-types: [ "version-update:semver-major" ]
 
   - package-ecosystem: github-actions
     directory: /
