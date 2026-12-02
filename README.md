@@ -84,7 +84,8 @@ Its pages are also in [`docs/`](docs/index.md), grouped by what you came to do:
 
 The [project board](https://github.com/users/fkauanGIT/projects/3) shows the backlog and what's in progress, by
 milestone. Every change starts from an issue and reaches `main` through a pull request. See
-[CONTRIBUTING.md](./CONTRIBUTING.md) for the full workflow.
+[CONTRIBUTING.md](./CONTRIBUTING.md) for the full workflow. Everyone taking part is expected to follow the
+[Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## License
 
