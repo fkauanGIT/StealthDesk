@@ -31,6 +31,10 @@ updates:
       # Each one is taken on its own, with the code change it needs.
       - dependency-name: "MailKit"
         update-types: [ "version-update:semver-major" ]
+      # 7.6 to 7.7 is a minor, and it removed the types the terminal uses (PSCredential, ChoiceDescription, ...),
+      # so Agent.Core stopped compiling. Only patches of the version in use come in.
+      - dependency-name: "Microsoft.PowerShell.SDK"
+        update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
 
   - package-ecosystem: github-actions
     directory: /
