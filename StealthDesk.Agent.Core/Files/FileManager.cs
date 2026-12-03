@@ -211,10 +211,10 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
 
   public async Task WriteFile(string path, IAsyncEnumerable<byte[]> chunks, bool overwrite, CancellationToken cancellationToken)
   {
-    // Staged in the system's temp folder, so nothing ever appears under the final name until every byte is in. A
-    // destination on another drive makes the final move a copy rather than an instant rename; correctness matters
-    // more here than that cost.
-    var tempPath = Path.Combine(Path.GetTempPath(), $"stealthdesk-upload-{Guid.NewGuid():N}.tmp");
+    // Staged beside the destination, under a name of its own, so nothing appears under the final name until every
+    // byte is in. Beside it, not in the temp folder: Windows keeps a moved file's permissions, so the file has to be
+    // created where it will live to get that folder's.
+    var tempPath = Path.Combine(Path.GetDirectoryName(path)!, $".stealthdesk-upload-{Guid.NewGuid():N}.tmp");
     try
     {
       await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write))
@@ -225,7 +225,15 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
         }
       }
 
-      File.Move(tempPath, path, overwrite);
+      if (overwrite && File.Exists(path))
+      {
+        // Unlike a move, a replacement keeps the permissions the file had.
+        File.Replace(tempPath, path, destinationBackupFileName: null);
+      }
+      else
+      {
+        File.Move(tempPath, path, overwrite);
+      }
     }
     catch
     {
