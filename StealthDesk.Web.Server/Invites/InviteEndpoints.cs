@@ -7,6 +7,7 @@ using StealthDesk.Contracts.Permissions;
 using StealthDesk.Web.Server.Accounts;
 using StealthDesk.Web.Server.AuthorizationLogs;
 using StealthDesk.Web.Server.Email;
+using StealthDesk.Web.Server.Logging;
 using StealthDesk.Web.Server.Permissions;
 using StealthDesk.Web.Server.PersonalAccessTokens;
 using StealthDesk.Web.Server.Users;
@@ -157,7 +158,7 @@ public static class InviteEndpoints
     catch (Exception ex)
     {
       // The invite stands: its link can still be copied and shared another way.
-      logger.LogWarning(ex, "Could not email the invite for {Email}; its link can still be shared.", email);
+      logger.LogWarning(ex, "Could not email the invite for {Email}; its link can still be shared.", LogText.Email(email));
     }
 
     return Results.Created($"{Routes.Invites}?tenantId={tenant}", contract);
@@ -228,7 +229,7 @@ public static class InviteEndpoints
     await db.SaveChangesAsync(cancellationToken);
 
     await seeder.SeedAsync(user.Id, invite.TenantId, PermissionPresets.Baseline, cancellationToken);
-    logger.LogInformation("{Email} accepted the invite into tenant {TenantId}.", email, invite.TenantId);
+    logger.LogInformation("Account {UserId} accepted the invite into tenant {TenantId}.", user.Id, invite.TenantId);
     return Results.NoContent();
   }
 

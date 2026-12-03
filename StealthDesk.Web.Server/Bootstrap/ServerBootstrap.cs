@@ -60,7 +60,7 @@ public sealed class ServerBootstrap(
         $"{BootstrapOptions.Section}:{nameof(BootstrapOptions.AdminPassword)}: {string.Join(" ", created.Errors.Select(x => x.Description))}");
     }
 
-    logger.LogInformation("Created the bootstrap administrator {Email}.", email);
+    logger.LogInformation("Created the bootstrap administrator, account {UserId}.", user.Id);
 
     if (settings.HasAdminToken)
     {

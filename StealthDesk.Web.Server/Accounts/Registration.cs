@@ -88,7 +88,7 @@ public sealed class Registration(
 
     if (!await IsOpenAsync(cancellationToken))
     {
-      logger.LogWarning("Registration refused for {Email}: registration is closed.", LogText.Clean(email));
+      logger.LogWarning("Registration refused for {Email}: registration is closed.", LogText.Email(email));
       return new RegistrationResult(
         IdentityResult.Failed(new IdentityError { Code = RegistrationResult.ClosedCode, Description = "Registration is closed." }),
         null);
@@ -120,8 +120,8 @@ public sealed class Registration(
     }
 
     logger.LogInformation(
-      "Registered {Email} in a new tenant{Role}.",
-      LogText.Clean(email),
+      "Registered account {UserId} in a new tenant{Role}.",
+      user.Id,
       serverAdministrator ? " as the server administrator" : string.Empty);
 
     return new RegistrationResult(created, user);
