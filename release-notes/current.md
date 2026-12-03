@@ -7,3 +7,6 @@ tagging, give it the version, which has to match the tag and Directory.Build.pro
 
 - A value typed by a user can no longer add lines of its own to the server log: line breaks are removed from emails,
   file paths and the other values CodeQL flagged before they're logged.
+- The server log no longer has full email addresses: an account is named by its id, and an address without one is
+  masked, e.g. `m***@example.com`, also inside an SMTP error. The one exception is Development with sending
+  disabled, where the logged links stand in for the email and may carry the address.

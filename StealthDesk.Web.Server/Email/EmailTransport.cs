@@ -55,7 +55,15 @@ public sealed class EmailTransport(
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
-      logger.LogError(ex, "Failed to send \"{Subject}\" to {To}.", LogText.Clean(message.Subject), LogText.Clean(message.To));
+      // The error's text goes in the message, not as the entry's exception: mail servers often name the address
+      // they refused, and the exception would write it in full.
+      var error = ex.ToString();
+      if (!string.IsNullOrEmpty(message.To))
+      {
+        error = error.Replace(message.To, LogText.Email(message.To), StringComparison.OrdinalIgnoreCase);
+      }
+
+      logger.LogError("Failed to send \"{Subject}\" to {To}.\n{Error}", LogText.Clean(message.Subject), LogText.Email(message.To), error);
       return new EmailDelivery(EmailDeliveryStatus.Failed, ex.Message);
     }
   }
@@ -71,11 +79,11 @@ public sealed class EmailTransport(
         // The links as a browser would open them: copied from the HTML they would keep "&amp;" and break.
         logger.LogInformation(
           "Email sending is disabled; this message was not sent.\nTo: {To}\nSubject: {Subject}\nLinks:\n{Links}",
-          LogText.Clean(message.To), LogText.Clean(message.Subject), string.Join("\n", EmailLinks.In(message.HtmlBody).Select(LogText.Clean)));
+          LogText.Email(message.To), LogText.Clean(message.Subject), string.Join("\n", EmailLinks.In(message.HtmlBody).Select(LogText.Clean)));
       }
       else
       {
-        logger.LogInformation("Email sending is disabled; \"{Subject}\" to {To} was not sent.", LogText.Clean(message.Subject), LogText.Clean(message.To));
+        logger.LogInformation("Email sending is disabled; \"{Subject}\" to {To} was not sent.", LogText.Clean(message.Subject), LogText.Email(message.To));
       }
 
       return new EmailDelivery(EmailDeliveryStatus.Disabled);
@@ -110,7 +118,7 @@ public sealed class EmailTransport(
 
     await client.SendAsync(mime, cancellationToken);
     await client.DisconnectAsync(quit: true, cancellationToken);
-    logger.LogInformation("Sent \"{Subject}\" to {To}.", LogText.Clean(message.Subject), LogText.Clean(message.To));
+    logger.LogInformation("Sent \"{Subject}\" to {To}.", LogText.Clean(message.Subject), LogText.Email(message.To));
     return EmailDelivery.Sent;
   }
 }

@@ -28,7 +28,7 @@ public class LogForgingTests
 
     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     var entry = Assert.Single(logs.Warnings, x => x.Contains("Registration refused"));
-    Assert.Contains("intruder@example.com", entry);
+    Assert.Contains("i***@example.com", entry);
     Assert.DoesNotContain('\n', entry);
     Assert.DoesNotContain('\r', entry);
   }
