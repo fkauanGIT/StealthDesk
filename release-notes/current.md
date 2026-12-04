@@ -1,6 +1,4 @@
-# v1.3.2 — Safer agent updates
+# vX.Y.Z — Name
 
-## Fixes
-
-- Updating an agent no longer removes the working one when the update fails: the previous agent keeps running. This
-  holds when updating to this version or a later one, so the warning in v1.3.1's notes no longer applies.
+What the next release brings, written as each change lands. The heading becomes the release's title: before
+tagging, give it the version, which has to match the tag and Directory.Build.props.
