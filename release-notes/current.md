@@ -1,5 +1,12 @@
 # v1.3.1 — Upload and log fixes
 
+## Before updating an agent
+
+A reinstall that fails midway removes the agent that was working, and the device stays offline until someone runs the
+install command on it again ([#316](https://github.com/fkauanGIT/StealthDesk/issues/316)). Before running it, close any
+terminal or Explorer window open in the agent's install folder, such as `C:\Program Files\StealthDesk\default`, and
+make sure someone can reach the machine.
+
 ## Fixes
 
 - A failed upload no longer leaves a partial file, or destroys the file it was overwriting. The fix is in the agent:
