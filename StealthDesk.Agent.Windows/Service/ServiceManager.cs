@@ -20,10 +20,11 @@ public static class ServiceManager
   /// An automatic service running as LocalSystem. Windows restarts it 5 seconds after it fails, whether it crashed or
   /// stopped with an error.
   /// </summary>
-  public static void Create(AgentInstallation installation, string description)
+  public static void CreateOrUpdate(AgentInstallation installation, string description)
   {
     var name = installation.ServiceName;
-    Sc("create", name, "binPath=", installation.ServiceCommandLine, "start=", "auto", "obj=", "LocalSystem", "DisplayName=", installation.DisplayName);
+    // An update keeps the service it finds, so a failure never leaves the machine without one.
+    Sc(Exists(name) ? "config" : "create", name, "binPath=", installation.ServiceCommandLine, "start=", "auto", "obj=", "LocalSystem", "DisplayName=", installation.DisplayName);
     Sc("description", name, description);
     Sc("failure", name, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
     Sc("failureflag", name, "1");

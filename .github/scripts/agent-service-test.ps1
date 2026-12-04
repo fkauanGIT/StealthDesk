@@ -119,6 +119,17 @@ finally {
   taskkill.exe /PID $holder.Id /T /F | Out-Null
 }
 
+Write-Host "--- A reinstall replaces the files and leaves no copy behind"
+$marker = Join-Path $installFolder "left-by-the-version-before.txt"
+Set-Content $marker "x"
+& $Agent install --server $Server --installer-key $key
+Check "the reinstall succeeds" ($LASTEXITCODE -eq 0) "exit code $LASTEXITCODE"
+Check "the service is running" ((Get-Service $service).Status -eq "Running")
+Check "the files are the new ones" (-not (Test-Path $marker))
+Check "no staged or previous copy is left" (-not (Test-Path "$installFolder.new") -and -not (Test-Path "$installFolder.old"))
+WaitFor "the device to come back online" { Online }
+Check "the device is online again" (Online)
+
 Write-Host "--- Only administrators and SYSTEM can read the device key"
 $acl = Get-Acl $dataFolder
 $allowed = $acl.Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique

@@ -85,21 +85,74 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
         return Failed;
       }
 
-      ServiceManager.Delete(installation.ServiceName);
-      DeleteFolder(installation.InstallFolder);
-      AgentFiles.Copy(executable, installation.InstallFolder);
-      ServiceManager.Create(installation, $"Keeps this device connected to its {Brand.Name} server.");
-      WriteAppsEntry();
+      await SwapInNewFilesAsync(executable);
+      ServiceManager.CreateOrUpdate(installation, $"Keeps this device connected to its {Brand.Name} server.");
       EnableSecureAttention();
       ServiceManager.Start(installation.ServiceName);
+      WriteAppsEntry();
       output.WriteLine($"Installed: the {installation.ServiceName} service is running.");
-      return 0;
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
       output.WriteLine($"Install failed: {ex.Message}");
-      Undo(existingData);
+      if (existingService)
+      {
+        RestorePrevious();
+      }
+      else
+      {
+        Undo(existingData);
+      }
+
       return Failed;
+    }
+
+    // The new agent is running: a leftover that can't be removed doesn't fail the install.
+    await TryDeleteFolderAsync(PreviousFolder);
+    return 0;
+  }
+
+  // Beside the install folder, so moving between them is a rename on the same volume.
+  private string NewFolder => installation.InstallFolder + ".new";
+
+  private string PreviousFolder => installation.InstallFolder + ".old";
+
+  // Nothing installed is deleted here: the new files are copied beside it first, then the folders change names. A
+  // folder something holds open can't be renamed, which fails with the installed agent still whole.
+  private async Task SwapInNewFilesAsync(string executable)
+  {
+    await DeleteFolderWithRetriesAsync(NewFolder);
+    await DeleteFolderWithRetriesAsync(PreviousFolder);
+    AgentFiles.Copy(executable, NewFolder);
+
+    if (Directory.Exists(installation.InstallFolder))
+    {
+      await MoveFolderWithRetriesAsync(installation.InstallFolder, PreviousFolder);
+    }
+
+    await MoveFolderWithRetriesAsync(NewFolder, installation.InstallFolder);
+  }
+
+  // Puts the agent that was installed back to work, whichever step of the update failed.
+  private void RestorePrevious()
+  {
+    try
+    {
+      if (Directory.Exists(PreviousFolder))
+      {
+        ServiceManager.Stop(installation.ServiceName);
+        StopProcessesFromInstallFolder();
+        DeleteFolder(installation.InstallFolder);
+        Directory.Move(PreviousFolder, installation.InstallFolder);
+      }
+
+      DeleteFolder(NewFolder);
+      ServiceManager.Start(installation.ServiceName);
+      output.WriteLine("The agent installed before keeps running.");
+    }
+    catch (Exception ex)
+    {
+      output.WriteLine($"Couldn't restore the agent installed before: {ex.Message}");
     }
   }
 
@@ -115,6 +168,8 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     RemoveService();
     StopProcessesFromInstallFolder();
     await DeleteFolderWithRetriesAsync(installation.InstallFolder);
+    await DeleteFolderWithRetriesAsync(NewFolder);
+    await DeleteFolderWithRetriesAsync(PreviousFolder);
     await DeleteFolderWithRetriesAsync(installation.DataFolder);
     DeleteEmptyParents(installation.InstallFolder);
     DeleteEmptyParents(installation.DataFolder);
@@ -164,6 +219,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
       DeleteAppsEntry();
       DisableSecureAttention();
       DeleteFolder(installation.InstallFolder);
+      DeleteFolder(NewFolder);
       if (!keepData)
       {
         DeleteFolder(installation.DataFolder);
@@ -274,6 +330,35 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
   private static bool IsBrandFolder(string folder) =>
     string.Equals(Path.GetFileName(folder), Brand.DataFolderName, StringComparison.OrdinalIgnoreCase) ||
     string.Equals(Path.GetFileName(Path.GetDirectoryName(folder)), Brand.DataFolderName, StringComparison.OrdinalIgnoreCase);
+
+  private async Task TryDeleteFolderAsync(string folder)
+  {
+    try
+    {
+      await DeleteFolderWithRetriesAsync(folder);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+      output.WriteLine($"Couldn't remove {folder}; the next install or uninstall will: {ex.Message}");
+    }
+  }
+
+  private async Task MoveFolderWithRetriesAsync(string source, string destination)
+  {
+    for (var attempt = 1; ; attempt++)
+    {
+      try
+      {
+        Directory.Move(source, destination);
+        return;
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5)
+      {
+        output.WriteLine($"{source} is still in use; trying again.");
+        await Task.Delay(DeleteRetry);
+      }
+    }
+  }
 
   // A process that just exited can hold its files for a moment.
   private async Task DeleteFolderWithRetriesAsync(string folder)
