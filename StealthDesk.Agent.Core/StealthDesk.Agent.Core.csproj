@@ -11,6 +11,10 @@
                       LogicalName="PowerShellModules/unix/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The public keys the agent accepts builds from (docs/explanation/agent-signing.md). -->
+    <EmbeddedResource Include="Updates/Keys/*.pem" LogicalName="SigningKeys/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\shared\StealthDesk.Branding\StealthDesk.Branding.csproj" />
     <ProjectReference Include="..\shared\StealthDesk.Contracts\StealthDesk.Contracts.csproj" />
     <ProjectReference Include="..\shared\StealthDesk.Core\StealthDesk.Core.csproj" />

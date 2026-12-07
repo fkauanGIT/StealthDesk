@@ -72,6 +72,13 @@ public static class AgentDownloadEndpoints
           : Results.NotFound())
       .AllowAnonymous();
 
+    // Made when the release is published; a server built from source has none.
+    endpoints.MapGet(Routes.WindowsAgentSignature, (AgentDownloadCatalog catalog) =>
+        File.Exists(catalog.WindowsAgentPath + ".sig")
+          ? Results.File(catalog.WindowsAgentPath + ".sig", "application/json")
+          : Results.NotFound())
+      .AllowAnonymous();
+
     return endpoints;
   }
 }

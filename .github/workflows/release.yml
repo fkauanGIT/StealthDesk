@@ -165,6 +165,8 @@ jobs:
     if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Holds the key that signs the agent, for version tags and main only.
+    environment: release
     permissions:
       contents: write
     defaults:
@@ -202,6 +204,25 @@ jobs:
           "$hash  StealthDesk.Agent.zip" | Set-Content dist/StealthDesk.Agent.zip.sha256 -NoNewline
           Write-Host "StealthDesk.Agent.zip $hash"
 
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.x
+
+      - name: Sign the agent
+        env:
+          AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
+        run: |
+          dotnet run .github/scripts/agent-signing.cs -- sign dist/StealthDesk.Agent.zip $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "The agent wasn't signed." }
+
+      # The server in the image serves the signature next to the zip it signs; nothing else in the tested image changes.
+      - name: Add the signature to the image
+        run: |
+          "FROM ${env:IMAGE}:candidate`nCOPY StealthDesk.Agent.zip.sig downloads/windows/" | Set-Content dist/Dockerfile
+          docker build --tag "${env:IMAGE}:candidate" dist
+          if ($LASTEXITCODE -ne 0) { throw "The signature wasn't added to the image." }
+
       - name: Create the release as a draft
         run: |
           # The notes without their heading, which is the title.
@@ -209,11 +230,11 @@ jobs:
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             # Published again by hand: the release is already there.
-            gh release upload $env:TAG dist/StealthDesk.Agent.zip dist/StealthDesk.Agent.zip.sha256 --clobber
+            gh release upload $env:TAG dist/StealthDesk.Agent.zip dist/StealthDesk.Agent.zip.sha256 dist/StealthDesk.Agent.zip.sig --clobber
           } else {
             $flags = @('--draft', '--verify-tag', '--title', $env:TITLE, '--notes-file', 'notes.md')
             if ($env:PRERELEASE -eq 'true') { $flags += '--prerelease' }
-            gh release create $env:TAG @flags dist/StealthDesk.Agent.zip dist/StealthDesk.Agent.zip.sha256
+            gh release create $env:TAG @flags dist/StealthDesk.Agent.zip dist/StealthDesk.Agent.zip.sha256 dist/StealthDesk.Agent.zip.sig
           }
           if ($LASTEXITCODE -ne 0) { throw "The release wasn't created." }
 

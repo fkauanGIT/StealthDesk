@@ -73,6 +73,7 @@ public static class Routes
 
   /// <summary>The Windows agent build, for anyone: a machine being installed has no account on the server.</summary>
   public const string WindowsAgentDownload = "/downloads/agent/windows";
+  public const string WindowsAgentSignature = "/downloads/agent/windows/signature";
 
   /// <summary>A tenant's installer keys (<c>?tenantId=</c>), and the installs made with each.</summary>
   public const string InstallerKeys = "/api/v1/installer-keys";

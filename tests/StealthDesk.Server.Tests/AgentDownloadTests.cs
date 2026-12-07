@@ -58,6 +58,21 @@ public sealed class AgentDownloadTests : IDisposable
   }
 
   [Fact]
+  public async Task TheBuildsSignature_IsServedToAnyone_WhenThereIsOne()
+  {
+    Write([1, 2, 3]);
+    await using var server = ServerHost.InMemory().With("AgentDownloads:Folder", _folder);
+    using var anonymous = TestAccounts.Client(server);
+
+    Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(Routes.WindowsAgentSignature, Cancel)).StatusCode);
+
+    await File.WriteAllTextAsync(AgentFile + ".sig", """{"version":"1.4.0","signature":"c2ln"}""", Cancel);
+    var signature = await anonymous.GetFromJsonAsync<StealthDesk.Contracts.Agents.AgentSignature>(Routes.WindowsAgentSignature, Cancel);
+
+    Assert.Equal(new StealthDesk.Contracts.Agents.AgentSignature("1.4.0", "c2ln"), signature);
+  }
+
+  [Fact]
   public async Task ReplacingTheBuild_ChangesTheHashTheOptionsName()
   {
     Write([1, 2, 3]);
