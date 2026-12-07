@@ -41,6 +41,18 @@ with its `DesktopClient` folder, to run from its folder:
 .\StealthDesk.Agent.exe install --server https://desk.example.com --installer-key <key>
 ```
 
+## Updating
+
+Run the newer agent, from where it was unpacked, as an administrator:
+
+```powershell
+.\StealthDesk.Agent.exe update
+```
+
+It takes no key or server address: the device joined already. Nothing is replaced unless the new agent reaches the
+server first. Then the files are swapped and the service started, and the server has to accept it within 2 minutes;
+otherwise the agent that was installed comes back. Running the install command again does the same checks.
+
 ## What install and uninstall do
 
 Install copies the agent and its desktop client to `C:\Program Files\StealthDesk\default`, joins the server with the

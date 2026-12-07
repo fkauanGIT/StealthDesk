@@ -12,7 +12,7 @@ namespace StealthDesk.Agent;
 
 /// <summary>
 /// <c>run</c> keeps reporting this device, in a console or as the Windows service; <c>install</c> and <c>uninstall</c>
-/// add and remove that service. The executable only parses the command line; the behavior lives in the libraries so
+/// add and remove that service, and <c>update</c> replaces its files. The executable only parses the command line; the behavior lives in the libraries so
 /// it can be tested without starting a process.
 /// </summary>
 internal static class AgentCommandLine
@@ -127,6 +127,30 @@ internal static class AgentCommandLine
       return await installer.Tool.InstallAsync(Executable, token => JoinAsync(args, startup, token), cancellationToken);
     });
 
+    var update = new Command("update", "Replace the installed agent with this one, keeping the device. Needs an administrator.")
+    {
+      instance,
+    };
+
+    update.SetAction(async (parse, cancellationToken) =>
+    {
+      if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+      {
+        Console.Error.WriteLine("The agent currently installs on Windows only.");
+        return 1;
+      }
+
+      var installer = Installer(parse.GetValue(instance), parse.InvocationConfiguration.Output);
+      if (installer.Tool.RunsFromInstallFolder(AppContext.BaseDirectory))
+      {
+        parse.InvocationConfiguration.Output.WriteLine("This is the installed agent: run update from the newer one.");
+        return 1;
+      }
+
+      var startup = new AgentStartup(parse.GetValue(instance));
+      return await installer.Tool.UpdateAsync(Executable, token => JoinAsync(args, startup, token), cancellationToken);
+    });
+
     var uninstall = new Command("uninstall", $"Remove this agent's Windows service, its files and the device's identity. Needs an administrator.")
     {
       instance,
@@ -149,7 +173,7 @@ internal static class AgentCommandLine
       return await installer.Tool.UninstallAsync(AppContext.BaseDirectory);
     });
 
-    return new RootCommand($"{Brand.Name} agent.") { run, install, uninstall };
+    return new RootCommand($"{Brand.Name} agent.") { run, install, update, uninstall };
   }
 
   [System.Runtime.Versioning.SupportedOSPlatform("windows6.1")]
@@ -192,7 +216,7 @@ internal static class AgentCommandLine
     }
     catch (TimeoutException)
     {
-      return $"no answer from {startup.ServerUrl} within {JoinTimeout.TotalMinutes} minutes. Check the address and that the server is running.";
+      return $"no answer from {startup.ServerUrl?.ToString() ?? "the server"} within {JoinTimeout.TotalMinutes} minutes. Check the address and that the server is running.";
     }
     finally
     {

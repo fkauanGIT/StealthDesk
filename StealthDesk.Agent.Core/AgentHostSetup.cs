@@ -95,6 +95,7 @@ public static class AgentHostSetup
     services.AddSingleton<IHeartbeat>(provider => provider.GetRequiredService<HeartbeatService>());
     services.AddHostedService(provider => provider.GetRequiredService<HeartbeatService>());
     services.AddHostedService<GatewayConnector>();
+    services.AddHostedService<AcceptedSignal>();
     services.AddHostedService<LifetimeLogging>();
 
     var deviceId = builder.Configuration.GetValue<Guid>($"{AgentSettings.Section}:{nameof(AgentSettings.DeviceId)}");

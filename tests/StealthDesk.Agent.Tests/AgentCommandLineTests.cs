@@ -77,6 +77,14 @@ public class AgentCommandLineTests
   }
 
   [Fact]
+  public void Update_TakesNoKeyAndNoServer()
+  {
+    Assert.Empty(Parse("update").Errors);
+    Assert.Empty(Parse("update", "--instance", "office").Errors);
+    Assert.NotEmpty(Parse("update", "--installer-key", "id:secret").Errors);
+  }
+
+  [Fact]
   public void Install_RefusesABadInstanceName()
   {
     var parse = Parse("install", "--server", "http://localhost:8080", "--installer-key", "id:secret", "--instance", "not valid!");
