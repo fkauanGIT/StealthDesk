@@ -130,6 +130,35 @@ Check "no staged or previous copy is left" (-not (Test-Path "$installFolder.new"
 WaitFor "the device to come back online" { Online }
 Check "the device is online again" (Online)
 
+Write-Host "--- Update, without a key"
+Set-Content $marker "x"
+& $Agent update
+Check "the update succeeds" ($LASTEXITCODE -eq 0) "exit code $LASTEXITCODE"
+Check "the service is running" ((Get-Service $service).Status -eq "Running")
+Check "the files are the new ones" (-not (Test-Path $marker))
+Check "the device keeps its identity" ((Get-Content $settingsFile -Raw | ConvertFrom-Json).Agent.DeviceId -eq $script:deviceId)
+WaitFor "the device to come back online" { Online }
+Check "the device is online again" (Online)
+
+Write-Host "--- An update whose service is never accepted brings the installed agent back"
+# A folder where the service writes that the server accepted it: to the update, the new service never gets there.
+$accepted = Join-Path $dataFolder "accepted-by-server"
+Remove-Item $accepted -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $accepted | Out-Null
+Set-Content $marker "x"
+$said = & $Agent update | Out-String
+$code = $LASTEXITCODE
+Write-Host $said
+Remove-Item $accepted
+Check "the update fails" ($code -ne 0) "exit code $code"
+# Not just any failure: the one after the new service had its time.
+Check "because the new agent wasn't accepted" ($said -match "wasn't accepted by its server")
+Check "the agent from before is back" (Test-Path $marker)
+Check "its service is running" ((Get-Service $service).Status -eq "Running")
+Check "no staged or previous copy is left" (-not (Test-Path "$installFolder.new") -and -not (Test-Path "$installFolder.old"))
+WaitFor "the device to come back online" { Online }
+Check "the device is online again" (Online)
+
 Write-Host "--- Only administrators and SYSTEM can read the device key"
 $acl = Get-Acl $dataFolder
 $allowed = $acl.Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique

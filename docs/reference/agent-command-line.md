@@ -9,6 +9,7 @@
 |---|---|
 | `run` | Connects to the server and keeps reporting this device, in a console or as the Windows service. |
 | `install` | Installs this agent as a Windows service that joins the server. Needs an administrator, `--server` and `--installer-key`. See [Installing agents](../guides/installing-agents.md). |
+| `update` | Replaces an installed agent with this one, keeping the device. Needs an administrator, and no key. |
 | `uninstall` | Removes this agent's Windows service, its files and the device's identity. Needs an administrator. |
 
 ## Options

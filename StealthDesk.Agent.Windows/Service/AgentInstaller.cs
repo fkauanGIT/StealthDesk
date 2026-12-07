@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using Microsoft.Win32;
+using StealthDesk.Agent.Core.Heartbeat;
 using StealthDesk.Branding;
 
 namespace StealthDesk.Agent.Windows.Service;
@@ -18,6 +19,9 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
   private const int Failed = 1;
   private static readonly string CopyPrefix = $"{Brand.DataFolderName}-agent-";
   private static readonly TimeSpan DeleteRetry = TimeSpan.FromSeconds(2);
+
+  // How long an updated agent has to be accepted by its server before the one it replaced comes back.
+  private static readonly TimeSpan AcceptTimeout = TimeSpan.FromMinutes(2);
 
   /// <summary>
   /// Joins the server with the given settings folder and returns null once the server accepted the device, or why it
@@ -55,6 +59,18 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     return 0;
   }
 
+  /// <summary>Replaces an installed agent's files, keeping the device's identity: it joined already, so no key.</summary>
+  public async Task<int> UpdateAsync(string executable, Join join, CancellationToken cancellationToken)
+  {
+    if (!ServiceManager.Exists(installation.ServiceName))
+    {
+      output.WriteLine($"There is no {installation.ServiceName} service to update: use install.");
+      return Failed;
+    }
+
+    return await InstallAsync(executable, join, cancellationToken);
+  }
+
   /// <param name="executable">The agent being installed: it, or its folder's files for a regular build, are copied.</param>
   public async Task<int> InstallAsync(string executable, Join join, CancellationToken cancellationToken)
   {
@@ -88,7 +104,19 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
       await SwapInNewFilesAsync(executable);
       ServiceManager.CreateOrUpdate(installation, $"Keeps this device connected to its {Brand.Name} server.");
       EnableSecureAttention();
+      // Written by the join above too: what counts is the service writing it again.
+      var accepted = Path.Combine(installation.DataFolder, AcceptedSignal.FileName);
+      if (File.Exists(accepted))
+      {
+        File.Delete(accepted);
+      }
+
       ServiceManager.Start(installation.ServiceName);
+      if (existingService && !await AppearsAsync(accepted, cancellationToken))
+      {
+        throw new TimeoutException($"the new agent wasn't accepted by its server within {AcceptTimeout.TotalMinutes} minutes.");
+      }
+
       WriteAppsEntry();
       output.WriteLine($"Installed: the {installation.ServiceName} service is running.");
     }
@@ -110,6 +138,22 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     // The new agent is running: a leftover that can't be removed doesn't fail the install.
     await TryDeleteFolderAsync(PreviousFolder);
     return 0;
+  }
+
+  private static async Task<bool> AppearsAsync(string file, CancellationToken cancellationToken)
+  {
+    var waited = Stopwatch.StartNew();
+    while (!File.Exists(file))
+    {
+      if (waited.Elapsed > AcceptTimeout)
+      {
+        return false;
+      }
+
+      await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+    }
+
+    return true;
   }
 
   // Beside the install folder, so moving between them is a rename on the same volume.
