@@ -1,7 +1,7 @@
 # Releasing a version
 
 Each release publishes the server image on Docker Hub, tagged with its version (`0.5.0`), its minor version (`0.5`)
-and `latest`, and a GitHub release with the Windows agent (`StealthDesk.Agent.zip`, with its desktop client) and its SHA-256. A pre-release
+and `latest`, and a GitHub release with the Windows agent (`StealthDesk.Agent.zip`, with its desktop client), its SHA-256 and its [signature](../explanation/agent-signing.md). A pre-release
 such as `0.5.0-rc.1` gets only its own tag, and `latest` stays where it was.
 
 ## Choosing the version number
@@ -37,8 +37,8 @@ The [Release workflow](https://github.com/fkauanGIT/StealthDesk/blob/main/.githu
    release's title.
 2. It builds the image once and runs the deployment tests on it, behind an HTTPS proxy. Nothing is published unless
    they pass.
-3. It creates the release as a draft with the agent taken out of that image, pushes that same image, then makes the
-   release public.
+3. It creates the release as a draft with the agent taken out of that image, signed, adds the signature to the image and
+   pushes it, then makes the release public.
 4. It opens a pull request that keeps the notes as `release-notes/v0.5.0.md` and starts `current.md` for the next
    version.
 
@@ -50,3 +50,6 @@ fails, run the workflow again by hand with the tag.
 
 Pushing to Docker Hub takes a repository secret, `DOCKERHUB_TOKEN`: an access token of the `franciscokauan` account
 with read and write access.
+
+Signing the agent takes the `AGENT_SIGNING_KEY` secret of the `release` environment: see
+[creating the key](../explanation/agent-signing.md#creating-the-key).

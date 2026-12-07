@@ -16,7 +16,8 @@ identity, so a key that was used up still works.
 
 The hash guards the download, not the server: it comes from the same server as the file, so it catches a file changed
 on its way to the machine, but a server whose own build was replaced names the replacement's hash. Serve the page over
-HTTPS. Telling a genuine build from any other takes code signing, which the agent doesn't have yet.
+HTTPS. Releases also [sign the agent](../explanation/agent-signing.md), which the install command doesn't check; Windows
+code signing, which names the publisher, the agent doesn't have yet.
 
 ## A server without an agent build
 
