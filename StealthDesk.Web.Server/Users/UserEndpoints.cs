@@ -53,16 +53,23 @@ public static class UserEndpoints
         ClaimsPrincipal caller,
         UserManager<UserRecord> users,
         StealthDeskDb db,
-        IOptions<IdentityOptions> identity) =>
+        IPermissionEvaluator evaluator,
+        IOptions<IdentityOptions> identity,
+        CancellationToken cancellationToken) =>
       {
-        if (Tenant(caller, tenantId) is not { } tenant)
+        if (Principal.From(caller) is not { } principal || principal.TenantFor(tenantId ?? Guid.Empty) is not { } tenant)
         {
           return Results.Forbid();
         }
 
-        if (await InTenant(db, tenant).FirstOrDefaultAsync(x => x.Id == id) is not { } user)
+        if (await InTenant(db, tenant).FirstOrDefaultAsync(x => x.Id == id, cancellationToken) is not { } user)
         {
           return Results.NotFound();
+        }
+
+        if (!await MayManageAsync(evaluator, principal, tenant, user.Id, cancellationToken))
+        {
+          return Results.Forbid();
         }
 
         var password = TemporaryPasswords.Generate(identity.Value.Password);
@@ -83,21 +90,28 @@ public static class UserEndpoints
         Guid? tenantId,
         ClaimsPrincipal caller,
         UserManager<UserRecord> users,
-        StealthDeskDb db) =>
+        StealthDeskDb db,
+        IPermissionEvaluator evaluator,
+        CancellationToken cancellationToken) =>
       {
-        if (Tenant(caller, tenantId) is not { } tenant)
+        if (Principal.From(caller) is not { } principal || principal.TenantFor(tenantId ?? Guid.Empty) is not { } tenant)
         {
           return Results.Forbid();
         }
 
-        if (Principal.From(caller)?.Id == id)
+        if (principal.Id == id)
         {
           return Results.Problem("You can't delete your own account here; use your account settings.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (await InTenant(db, tenant).FirstOrDefaultAsync(x => x.Id == id) is not { } user)
+        if (await InTenant(db, tenant).FirstOrDefaultAsync(x => x.Id == id, cancellationToken) is not { } user)
         {
           return Results.NotFound();
+        }
+
+        if (!await MayManageAsync(evaluator, principal, tenant, user.Id, cancellationToken))
+        {
+          return Results.Forbid();
         }
 
         var deleted = await users.DeleteAsync(user);
@@ -162,20 +176,47 @@ public static class UserEndpoints
       new TenantUser(user.Id, user.UserName!, user.Email, user.CreatedAt, permissions));
   }
 
-  // A preset grants what it contains, so giving one needs the right to grant that: managing the tenant's
-  // permissions, the tenant administrator preset also denying them, and the server administrator preset managing
-  // the server's.
-  private static async Task<bool> MayGrantAsync(
+  // A preset grants what it contains, so giving one needs the right to grant that.
+  private static Task<bool> MayGrantAsync(
     IPermissionEvaluator evaluator,
     Principal principal,
     Guid tenant,
     IReadOnlyCollection<string> presets,
+    CancellationToken cancellationToken) =>
+    MayGrantPermissionsAsync(evaluator, principal, tenant, [.. presets.SelectMany(PermissionPresets.PermissionsOf)], cancellationToken);
+
+  // Resetting a password or deleting a user hands the caller that account, so it is only safe when the caller could
+  // grant everything the target already holds. Without this a tenant administrator could reset a server
+  // administrator's password and sign in as them.
+  private static async Task<bool> MayManageAsync(
+    IPermissionEvaluator evaluator,
+    Principal principal,
+    Guid tenant,
+    Guid targetId,
     CancellationToken cancellationToken)
   {
-    var server = presets.Contains(PermissionPresets.ServerAdministrator);
-    var tenantAdministrator = presets.Contains(PermissionPresets.TenantAdministrator);
-    var inTenant = presets.SelectMany(PermissionPresets.PermissionsOf)
-      .Any(x => PermissionCatalog.Find(x)?.PresetScope == PermissionScopeKind.Tenant);
+    var target = new Principal(PermissionPrincipalKind.User, targetId, tenant);
+    var rules = await evaluator.RulesAsync(target, cancellationToken);
+    var held = rules.Rules
+      .Where(x => x.Effect == PermissionEffect.Allow)
+      .Select(x => x.Permission)
+      .Distinct()
+      .ToList();
+    return await MayGrantPermissionsAsync(evaluator, principal, tenant, held, cancellationToken);
+  }
+
+  // Granting a permission needs the right to grant it at its scope: managing the server's permissions for a
+  // server-scope one, the tenant's for a tenant-scope one, and holding deny to grant a deny.
+  private static async Task<bool> MayGrantPermissionsAsync(
+    IPermissionEvaluator evaluator,
+    Principal principal,
+    Guid tenant,
+    IReadOnlyCollection<string> permissions,
+    CancellationToken cancellationToken)
+  {
+    var server = permissions.Any(x => PermissionCatalog.Find(x)?.PresetScope == PermissionScopeKind.Server);
+    var inTenant = permissions.Any(x => PermissionCatalog.Find(x)?.PresetScope == PermissionScopeKind.Tenant);
+    var grantsDeny = permissions.Contains(PermissionNames.TenantPermissionsDeny);
     if (!server && !inTenant)
     {
       return true;
@@ -188,7 +229,7 @@ public static class UserEndpoints
 
     return (!server || managesServer)
       && (!inTenant || managesServer || managesTenant)
-      && (!tenantAdministrator || managesServer || (managesTenant && deniesInTenant));
+      && (!grantsDeny || managesServer || (managesTenant && deniesInTenant));
   }
 
   private static Guid? Tenant(ClaimsPrincipal caller, Guid? requested) => Principal.From(caller)?.TenantFor(requested ?? Guid.Empty);
