@@ -163,6 +163,43 @@ public class UserApiTests
   }
 
   [Fact]
+  public async Task ResetPassword_CantTakeOverAUserWithPermissionsTheCallerCantGrant()
+  {
+    using var server = ServerHost.InMemory();
+    var (_, tenant) = await RegisterAsync(server, "owner@example.com");
+    var owner = await server.WithDbAsync(db => db.Users.IgnoreQueryFilters().SingleAsync(x => x.Email == "owner@example.com"));
+    var manager = await TestAccounts.CreateUserAsync(server, "manager@example.com", tenant);
+    await MakeTenantAdminAsync(server, manager, tenant);
+    var peer = await TestAccounts.CreateUserAsync(server, "peer@example.com", tenant, confirmed: true);
+
+    using var client = await ClientForAsync(server, "manager@example.com");
+    var takeover = await client.PostAsync(Routes.UserPasswordReset(owner.Id) + $"?tenantId={tenant}", null, Cancel);
+    var peerReset = await client.PostAsync(Routes.UserPasswordReset(peer.Id) + $"?tenantId={tenant}", null, Cancel);
+
+    Assert.Equal(HttpStatusCode.Forbidden, takeover.StatusCode);
+    Assert.Equal(HttpStatusCode.OK, peerReset.StatusCode);
+  }
+
+  [Fact]
+  public async Task Delete_CantRemoveAUserWithPermissionsTheCallerCantGrant()
+  {
+    using var server = ServerHost.InMemory();
+    var (_, tenant) = await RegisterAsync(server, "owner@example.com");
+    var owner = await server.WithDbAsync(db => db.Users.IgnoreQueryFilters().SingleAsync(x => x.Email == "owner@example.com"));
+    var manager = await TestAccounts.CreateUserAsync(server, "manager@example.com", tenant);
+    await MakeTenantAdminAsync(server, manager, tenant);
+    var peer = await TestAccounts.CreateUserAsync(server, "peer@example.com", tenant, confirmed: true);
+
+    using var client = await ClientForAsync(server, "manager@example.com");
+    var removeOwner = await client.DeleteAsync(Routes.User(owner.Id) + $"?tenantId={tenant}", Cancel);
+    var removePeer = await client.DeleteAsync(Routes.User(peer.Id) + $"?tenantId={tenant}", Cancel);
+
+    Assert.Equal(HttpStatusCode.Forbidden, removeOwner.StatusCode);
+    Assert.Equal(HttpStatusCode.NoContent, removePeer.StatusCode);
+    Assert.True(await server.WithDbAsync(db => db.Users.AnyAsync(x => x.Id == owner.Id)));
+  }
+
+  [Fact]
   public async Task Delete_RemovesTheUser_ButNeverYourself()
   {
     using var server = ServerHost.InMemory();
@@ -239,6 +276,22 @@ public class UserApiTests
     Guid? Pick(string? name) => name switch { "own" => own, "other" => other, "empty" => Guid.Empty, _ => null };
 
     Assert.Equal(Pick(expected), principal.TenantFor(Pick(requested)!.Value));
+  }
+
+  // The tenant administrator powers that let someone manage a tenant's users and its permissions, but nothing at
+  // server scope.
+  private static async Task MakeTenantAdminAsync(ServerHost server, UserRecord user, Guid tenant)
+  {
+    foreach (var permission in new[]
+    {
+      PermissionNames.TenantUsersWrite,
+      PermissionNames.TenantUsersDelete,
+      PermissionNames.TenantPermissionsWrite,
+      PermissionNames.TenantPermissionsDeny,
+    })
+    {
+      await TestPermissions.AssignAsync(server, user, permission, PermissionScopeKind.Tenant, tenant);
+    }
   }
 
   private static string Users(Guid tenantId) => $"{Routes.Users}?tenantId={tenantId}";
