@@ -36,6 +36,26 @@ public class InviteApiTests
   }
 
   [Fact]
+  public async Task InviteLink_UsesTheConfiguredPublicUrl_NotAPoisonedHost()
+  {
+    var emails = new CapturedEmails();
+    using var server = ServerHost.InMemory().With("Email:PublicUrl", "https://stealthdesk.example").WithCapturedEmails(emails);
+    var (admin, tenant) = await RegisterAsync(server, "admin@example.com");
+
+    var create = new HttpRequestMessage(HttpMethod.Post, Invites(tenant))
+    {
+      Content = JsonContent.Create(new CreateInviteRequest("joao@example.com")),
+    };
+    create.Headers.Host = "evil.example";
+    var response = await admin.SendAsync(create, Cancel);
+    Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+    var link = CapturedEmails.AbsoluteLinkIn(emails.To("joao@example.com"));
+    Assert.StartsWith($"https://stealthdesk.example/{Routes.InviteConfirmationPage}/", link, StringComparison.Ordinal);
+    Assert.DoesNotContain("evil.example", link, StringComparison.Ordinal);
+  }
+
+  [Fact]
   public async Task Invite_WhenTheEmailCantBeSent_StillStands()
   {
     using var server = ServerHost.InMemory().WithServices(x => x.AddSingleton<IEmailTransport, FailingTransport>());

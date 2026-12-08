@@ -27,4 +27,12 @@ public sealed class EmailOptions
   public string? SenderName { get; set; }
 
   public string? SenderAddress { get; set; }
+
+  /// <summary>
+  /// The server's public base URL (for example <c>https://stealthdesk.example</c>), used to build the links in
+  /// account emails and invitations. Set it: with it empty the request's own <c>Host</c> header decides the links,
+  /// which a caller controls, so a password-reset or invite link could be pointed at another site. Leave it empty
+  /// only behind a reverse proxy that sets a fixed host, or with <c>AllowedHosts</c> restricted to the real host.
+  /// </summary>
+  public string? PublicUrl { get; set; }
 }

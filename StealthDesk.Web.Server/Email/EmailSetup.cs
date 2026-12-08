@@ -14,6 +14,10 @@ public static class EmailSetup
       .Validate(
         x => string.IsNullOrWhiteSpace(x.SenderAddress) || MailAddress.TryCreate(x.SenderAddress, out _),
         $"{EmailOptions.Section}:{nameof(EmailOptions.SenderAddress)} isn't an email address.")
+      .Validate(
+        x => string.IsNullOrWhiteSpace(x.PublicUrl)
+          || (Uri.TryCreate(x.PublicUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https"),
+        $"{EmailOptions.Section}:{nameof(EmailOptions.PublicUrl)} must be an absolute http(s) URL.")
       .ValidateOnStart();
 
     // Fail at startup rather than when the first user can't confirm their account.
