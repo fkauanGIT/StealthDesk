@@ -10,7 +10,7 @@ namespace StealthDesk.Web.Server.Email;
 /// The account messages. Identity's endpoints call it to resend a confirmation, confirm an email change and reset a
 /// password; registration calls it to confirm a new account. A singleton: Identity resolves it once at startup.
 /// </summary>
-public sealed class AccountEmails(IEmailTransport transport, IHttpContextAccessor http) : IEmailSender<UserRecord>
+public sealed class AccountEmails(IEmailTransport transport, IHttpContextAccessor http, IOptions<EmailOptions> options) : IEmailSender<UserRecord>
 {
   // Identity sends an email change through here too, with the new address in the link.
   public Task SendConfirmationLinkAsync(UserRecord user, string email, string confirmationLink) =>
@@ -53,7 +53,7 @@ public sealed class AccountEmails(IEmailTransport transport, IHttpContextAccesso
   {
     var request = http.HttpContext?.Request
       ?? throw new InvalidOperationException("Account emails are only sent while handling a request.");
-    var url = $"{request.Scheme}://{request.Host}{request.PathBase}/{path}";
+    var url = $"{PublicBaseUrl.For(options.Value, request)}/{path}";
     return HtmlEncoder.Default.Encode(QueryHelpers.AddQueryString(url, query.ToDictionary(x => x.Name, x => (string?)x.Value)));
   }
 

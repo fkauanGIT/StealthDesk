@@ -21,12 +21,11 @@ public sealed partial class CapturedEmails : IEmailTransport
   public EmailMessage To(string address) => Assert.Single(_messages, x => x.To == address);
 
   /// <summary>The link of the message's button, as a path and query on the server.</summary>
-  public static string LinkIn(EmailMessage message)
-  {
-    var href = WebUtility.HtmlDecode(Link().Match(message.HtmlBody).Groups[1].Value);
-    var uri = new Uri(href);
-    return uri.PathAndQuery;
-  }
+  public static string LinkIn(EmailMessage message) => new Uri(AbsoluteLinkIn(message)).PathAndQuery;
+
+  /// <summary>The full link of the message's button, host included.</summary>
+  public static string AbsoluteLinkIn(EmailMessage message) =>
+    WebUtility.HtmlDecode(Link().Match(message.HtmlBody).Groups[1].Value);
 
   [GeneratedRegex("<a href=\"([^\"]+)\"")]
   private static partial Regex Link();

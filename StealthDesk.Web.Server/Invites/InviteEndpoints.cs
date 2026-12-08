@@ -35,6 +35,7 @@ public static class InviteEndpoints
         HttpRequest request,
         ClaimsPrincipal caller,
         IPermissionEvaluator evaluator,
+        IOptions<EmailOptions> emailOptions,
         StealthDeskDb db,
         CancellationToken cancellationToken) =>
       {
@@ -43,6 +44,7 @@ public static class InviteEndpoints
           return Results.Forbid();
         }
 
+        var baseUrl = PublicBaseUrl.For(emailOptions.Value, request);
         var managesUsers = (await evaluator.EvaluateAsync(principal, PermissionNames.TenantUsersWrite, Resource.Tenant(tenant), cancellationToken)).Allowed;
         var invites = await db.TenantInvites
           .IgnoreQueryFilters()
@@ -52,7 +54,7 @@ public static class InviteEndpoints
 
         return Results.Ok(new TenantInviteList
         {
-          Items = [.. invites.Select(x => ToContract(x, request, managesUsers))],
+          Items = [.. invites.Select(x => ToContract(x, baseUrl, managesUsers))],
         });
       })
       .RequireAuthorization(PermissionPolicies.For(PermissionNames.TenantUsersRead));
@@ -107,6 +109,7 @@ public static class InviteEndpoints
     StealthDeskDb db,
     AccountEmails emails,
     IOptions<IdentityOptions> identity,
+    IOptions<EmailOptions> emailOptions,
     ILogger<TenantInviteRecord> logger,
     CancellationToken cancellationToken)
   {
@@ -150,7 +153,7 @@ public static class InviteEndpoints
     db.TenantInvites.Add(invite);
     await db.SaveChangesAsync(cancellationToken);
 
-    var contract = ToContract(invite, request, includeCode: true);
+    var contract = ToContract(invite, PublicBaseUrl.For(emailOptions.Value, request), includeCode: true);
     try
     {
       await emails.SendInviteAsync(email, contract.InviteUrl);
@@ -233,9 +236,9 @@ public static class InviteEndpoints
     return Results.NoContent();
   }
 
-  private static TenantInvite ToContract(TenantInviteRecord invite, HttpRequest request, bool includeCode)
+  private static TenantInvite ToContract(TenantInviteRecord invite, string baseUrl, bool includeCode)
   {
-    var page = $"{request.Scheme}://{request.Host}{request.PathBase}/{Routes.InviteConfirmationPage}";
+    var page = $"{baseUrl}/{Routes.InviteConfirmationPage}";
     return new TenantInvite(invite.Id, invite.CreatedAt, invite.InviteeEmail, includeCode ? $"{page}/{invite.ActivationCode}" : page);
   }
 

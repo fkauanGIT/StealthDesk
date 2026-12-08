@@ -113,6 +113,26 @@ public class AccountEmailTests
   }
 
   [Fact]
+  public async Task PasswordResetLink_UsesTheConfiguredPublicUrl_NotAPoisonedHost()
+  {
+    var emails = new CapturedEmails();
+    using var server = ServerHost.InMemory().With("Email:PublicUrl", "https://stealthdesk.example").WithCapturedEmails(emails);
+    await TestAccounts.CreateUserAsync(server, "bruno@example.com", confirmed: true);
+    using var client = TestAccounts.Client(server);
+
+    var forgot = new HttpRequestMessage(HttpMethod.Post, $"{Routes.Auth}/forgotPassword")
+    {
+      Content = JsonContent.Create(new { email = "bruno@example.com" }),
+    };
+    forgot.Headers.Host = "evil.example";
+    await client.SendAsync(forgot, Cancel);
+
+    var link = CapturedEmails.AbsoluteLinkIn(emails.To("bruno@example.com"));
+    Assert.StartsWith("https://stealthdesk.example/account/reset-password?", link, StringComparison.Ordinal);
+    Assert.DoesNotContain("evil.example", link, StringComparison.Ordinal);
+  }
+
+  [Fact]
   public async Task EmailChange_IsAppliedOnlyOnceTheNewAddressConfirms()
   {
     var emails = new CapturedEmails();

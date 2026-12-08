@@ -68,6 +68,7 @@ See [Email](../guides/email.md).
 | `Email:SmtpLocalDomain` | empty | The name the server introduces itself with; some relays require a real domain. |
 | `Email:SmtpCheckCertificateRevocation` | `true` | Checks whether the SMTP server's certificate was revoked. |
 | `Email:SenderName`, `Email:SenderAddress` | `StealthDesk`, empty | Who the messages come from. |
+| `Email:PublicUrl` | empty | The server's public base URL (for example `https://stealthdesk.example`), used for the links in account emails and invitations. Set it: with it empty the request's `Host` header decides those links, which a caller controls, so a reset or invite link could point at another site. Leave it empty only behind a reverse proxy that sets a fixed host, or with `AllowedHosts` restricted to the real host. |
 
 ## Agents and tenants
 
