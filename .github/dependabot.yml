@@ -31,6 +31,10 @@ updates:
       # Each one is taken on its own, with the code change it needs.
       - dependency-name: "MailKit"
         update-types: [ "version-update:semver-major" ]
+      # 4.0 is a redesign with breaking API changes. It serializes the SignalR hub protocol between the agent
+      # and the server, so the jump is made by hand, with its migration, not in a grouped bump.
+      - dependency-name: "MessagePack"
+        update-types: [ "version-update:semver-major" ]
       # 7.6 to 7.7 is a minor, and it removed the types the terminal uses (PSCredential, ChoiceDescription, ...),
       # so Agent.Core stopped compiling. Only patches of the version in use come in.
       - dependency-name: "Microsoft.PowerShell.SDK"
