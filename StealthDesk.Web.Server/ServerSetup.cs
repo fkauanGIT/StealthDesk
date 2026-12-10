@@ -41,6 +41,7 @@ public static class ServerSetup
     builder.AddStealthDeskEmail();
     builder.AddStealthDeskReverseProxy();
     builder.AddStealthDeskAgentDownloads();
+    builder.Services.AddStealthDeskRateLimiting(builder.Configuration);
 
     builder.Services.AddOptions<GatewayOptions>()
       .Bind(builder.Configuration.GetSection(GatewayOptions.Section))

@@ -45,6 +45,21 @@ See [Accounts and sign-in](../guides/accounts.md).
 | `Accounts:MicrosoftClientId`, `Accounts:MicrosoftClientSecret` | empty | Sign in with a Microsoft account. On only when both are set. |
 | `Accounts:GitHubClientId`, `Accounts:GitHubClientSecret` | empty | Sign in with GitHub. On only when both are set. |
 
+## Rate limiting
+
+Caps on the anonymous account endpoints, by client address and by target email, so one caller can't spray passwords
+across accounts or make the server send an account's emails over and over. The client address is the one resolved by
+the [reverse proxy](#reverse-proxy) settings, so it works behind a trusted proxy. A refused request answers `429` with
+a `Retry-After` header. Sign-in is also held per address and email below the account lockout threshold, so no single
+address can lock a known account out; a flood spread across many addresses still can, which a CAPTCHA (not built in)
+would be needed to stop.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `RateLimit:Enabled` | `true` | Turns the limits off entirely when false. |
+| `RateLimit:PerAddressPermits`, `RateLimit:PerAddressWindowSeconds` | `5`, `60` | Requests one address may make to the anonymous account endpoints per window. |
+| `RateLimit:PerEmailPermits`, `RateLimit:PerEmailWindowMinutes` | `2`, `15` | Emails one caller may have the server send to a given address (password reset, confirmation) per window. |
+
 ## First administrator
 
 Created on the first start only, while the server has no users.

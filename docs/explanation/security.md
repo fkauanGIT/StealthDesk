@@ -23,6 +23,13 @@ sessions. See [Accounts and sign-in](../guides/accounts.md).
 The session cookie's lifetime, `HttpOnly` and `SameSite` follow ASP.NET Core's own defaults, unchanged by
 StealthDesk: a 14-day sliding expiration, `HttpOnly`, `SameSite=Lax`.
 
+The anonymous account endpoints are rate limited by client address, so one address can't spray a common password
+across accounts or make the server mail an account over and over. The endpoints that send mail are also capped per
+target email. ASP.NET Core Identity locks an account after too many wrong passwords; sign-in is held per address and
+email below that threshold, so no single address can keep a known account locked out. A flood spread across many
+addresses could still lock one — a CAPTCHA, which StealthDesk doesn't have, is what would stop that. The limits are in
+[Rate limiting](../reference/server-settings.md#rate-limiting).
+
 ## Personal access tokens and service account keys
 
 Scripts use the API with a personal access token or a service account key instead of a person's password, each

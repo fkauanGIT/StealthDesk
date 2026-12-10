@@ -24,6 +24,9 @@ public sealed class ServerHost : WebApplicationFactory<Program>
     {
       _settings.TryAdd($"Accounts:{key}", string.Empty);
     }
+
+    // Tests sign in and out freely from one address; the rate limit is off unless a test turns it on to check it.
+    _settings.TryAdd("RateLimit:Enabled", "false");
   }
 
   /// <param name="databaseName">Two servers given the same name share the database, like a restart.</param>
