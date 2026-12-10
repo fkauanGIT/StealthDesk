@@ -168,7 +168,7 @@ jobs:
           $env:ASPNETCORE_ENVIRONMENT = "Development"
           $server = Start-Process dotnet -PassThru -RedirectStandardOutput server.log -RedirectStandardError server-errors.log -ArgumentList `
             "run", "--project", "StealthDesk.Web.Server", "--configuration", "Release", "--no-build", "--no-launch-profile", "--",
-            "--urls", "http://localhost:5099", "--UseInMemoryDatabase", "true", "--AgentDownloads:Folder", "$PWD/publish/downloads"
+            "--urls", "http://localhost:5099", "--UseInMemoryDatabase", "true", "--RateLimit:Enabled", "false", "--AgentDownloads:Folder", "$PWD/publish/downloads"
           try {
             $ready = $false
             for ($attempt = 1; $attempt -le 60 -and -not $ready; $attempt++) {
@@ -395,7 +395,7 @@ jobs:
           $env:ASPNETCORE_ENVIRONMENT = "Development"
           $server = Start-Process dotnet -PassThru -RedirectStandardOutput server.log -RedirectStandardError server-errors.log -ArgumentList `
             "run", "--project", "StealthDesk.Web.Server", "--configuration", "Release", "--no-build", "--no-launch-profile", "--",
-            "--urls", "http://localhost:5099", "--UseInMemoryDatabase", "true"
+            "--urls", "http://localhost:5099", "--UseInMemoryDatabase", "true", "--RateLimit:Enabled", "false"
           try {
             $ready = $false
             for ($attempt = 1; $attempt -le 60 -and -not $ready; $attempt++) {
@@ -422,7 +422,7 @@ jobs:
           $env:ASPNETCORE_ENVIRONMENT = "Development"
           $server = Start-Process dotnet -PassThru -RedirectStandardOutput rc-server.log -RedirectStandardError rc-server-errors.log -ArgumentList `
             "run", "--project", "StealthDesk.Web.Server", "--configuration", "Release", "--no-build", "--no-launch-profile", "--",
-            "--urls", "http://localhost:5100", "--UseInMemoryDatabase", "true"
+            "--urls", "http://localhost:5100", "--UseInMemoryDatabase", "true", "--RateLimit:Enabled", "false"
           try {
             $ready = $false
             for ($attempt = 1; $attempt -le 60 -and -not $ready; $attempt++) {
