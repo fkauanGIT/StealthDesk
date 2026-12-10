@@ -296,7 +296,7 @@ public partial class ComposeSettingsTests
   [GeneratedRegex(@"^      StealthDesk_(?<name>[A-Za-z0-9_]+):", RegexOptions.Multiline)]
   private static partial Regex ComposeSetting();
 
-  [GeneratedRegex(@"- ""\$\{SERVER_BIND:-(?<bind>[^}]+)\}:\$\{SERVER_PORT:-8080\}:8080""")]
+  [GeneratedRegex(@"- ""\$\{SERVER_PORT:-(?<bind>[^:}]+):8080\}:8080""")]
   private static partial Regex ServerPortPublish();
 
   [GeneratedRegex(@"(Password|Secret|Base64)$")]

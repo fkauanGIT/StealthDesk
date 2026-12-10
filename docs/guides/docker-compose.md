@@ -51,17 +51,17 @@ folder, read-only, as `/certificates`.
 
 ### Reaching the server
 
-The port is published on the host's loopback only (`SERVER_BIND`, `127.0.0.1`), so a reverse proxy on the same host
-reaches it but another machine on the network can't. This matters because the server speaks plain HTTP and trusts its
-proxy for HTTPS and for the real client address: a port open to the network would skip both, and because Docker writes
-its own firewall rules, it would be reachable even where the host firewall blocks it. Put a
-[reverse proxy](reverse-proxy.md) in front and leave the binding alone.
+The port is published on the host's loopback by default (`SERVER_PORT`, `127.0.0.1:8080`), so a reverse proxy on the
+same host reaches it but another machine on the network can't. This matters because the server speaks plain HTTP and
+trusts its proxy for HTTPS and for the real client address: a port open to the network would skip both, and because
+Docker writes its own firewall rules, it would be reachable even where the host firewall blocks it. Put a
+[reverse proxy](reverse-proxy.md) in front and leave `SERVER_PORT` alone.
 
 To expose the port to the network on purpose — a proxy on another host, or a trusted private network — set
-`SERVER_BIND=0.0.0.0` (or a specific host address). Do it knowing the first account to register on a server with no
-users becomes the administrator: close that window before the port is reachable by setting a
-[`Bootstrap__Admin`](../reference/server-settings.md) account, turning off public registration, or keeping the proxy
-in front until you've registered.
+`SERVER_PORT` to a bare port (`8080`) or a specific address (`0.0.0.0:8080`). Do it knowing the first account to
+register on a server with no users becomes the administrator: close that window before the port is reachable by
+setting a [`Bootstrap__Admin`](../reference/server-settings.md) account, turning off public registration, or keeping
+the proxy in front until you've registered.
 
 ## Passwords as Docker secrets
 
