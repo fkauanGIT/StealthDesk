@@ -247,6 +247,8 @@ public sealed class UiServer : IAsyncDisposable
       // Development reads the machine's user secrets: providers configured there must not change the pages.
       ("Accounts:MicrosoftClientId", string.Empty),
       ("Accounts:GitHubClientId", string.Empty),
+      // The tests sign many accounts in and out from one address; the rate limit, checked on its own, is off here.
+      ("RateLimit:Enabled", "false"),
     ], connectionString);
   }
 
