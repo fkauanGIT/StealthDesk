@@ -50,15 +50,14 @@ Then edit `.env`:
 StealthDesk_POSTGRES_PASSWORD=<the password>
 # The version to run: change it only when upgrading.
 SERVER_IMAGE_TAG=0.5.0
-# Only the reverse proxy on this machine reaches the server.
-SERVER_PORT=127.0.0.1:8080
 ```
 
 Pinning `SERVER_IMAGE_TAG` keeps the server on the version you chose until you [upgrade](upgrading.md) on purpose.
-`SERVER_PORT=127.0.0.1:8080` publishes the server on this machine only, for the proxy of step 5; leave it at `8080`
-to reach the server from other machines over plain HTTP, for a first try. Every other setting is in `.env.example`,
-commented out at its default, and in the [server settings](../reference/server-settings.md) reference. To keep
-passwords out of `.env`, use [Docker secrets](docker-compose.md#passwords-as-docker-secrets) instead.
+`SERVER_PORT` publishes the server on this machine only by default (`127.0.0.1:8080`), for the proxy of step 5; set it
+to a bare port (`8080`) or `0.0.0.0:8080` to reach the server from other machines over plain HTTP, for a first try —
+knowing the first account to register becomes the administrator. Every other setting is in `.env.example`, commented
+out at its default, and in the [server settings](../reference/server-settings.md) reference. To keep passwords out of
+`.env`, use [Docker secrets](docker-compose.md#passwords-as-docker-secrets) instead.
 
 ## 3. Encrypt the data protection keys
 

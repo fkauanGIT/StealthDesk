@@ -89,6 +89,20 @@ public partial class ComposeSettingsTests
   }
 
   [Fact]
+  public void TheServerPort_IsBoundToLoopbackByDefault()
+  {
+    // The server speaks plain HTTP behind a reverse proxy; published to every interface the port would be reachable
+    // past that proxy, skipping its HTTPS and the forwarded client address. The default binds it to the host only.
+    var exposed = new[] { "docker-compose.yml", "docker-compose.secrets.yml" }
+      .Select(file => (File: file, Match: ServerPortPublish().Match(File.ReadAllText(Path.Combine(Folder, file)))))
+      .Where(x => !x.Match.Success || x.Match.Groups["bind"].Value != "127.0.0.1")
+      .Select(x => x.File)
+      .ToList();
+
+    Assert.Empty(exposed);
+  }
+
+  [Fact]
   public void EverySettingTheComposeFilesSet_IsOneTheServerReads()
   {
     var unknown = SetByCompose().Where(x => !IsServerSetting(x)).ToList();
@@ -281,6 +295,9 @@ public partial class ComposeSettingsTests
 
   [GeneratedRegex(@"^      StealthDesk_(?<name>[A-Za-z0-9_]+):", RegexOptions.Multiline)]
   private static partial Regex ComposeSetting();
+
+  [GeneratedRegex(@"- ""\$\{SERVER_PORT:-(?<bind>[^:}]+):8080\}:8080""")]
+  private static partial Regex ServerPortPublish();
 
   [GeneratedRegex(@"(Password|Secret|Base64)$")]
   private static partial Regex SensitiveName();
