@@ -22,6 +22,10 @@ app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSecond
 
 // Before authentication, so a cross-origin connection is turned away whatever cookie it carries.
 app.UseMiddleware<HubOriginValidationMiddleware>();
+
+// After forwarded headers, so limits are counted against the real client, and before the endpoints they guard.
+app.UseStealthDeskRateLimiting();
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<MustChangePasswordMiddleware>();
