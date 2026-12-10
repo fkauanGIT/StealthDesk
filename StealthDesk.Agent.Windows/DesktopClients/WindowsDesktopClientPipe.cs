@@ -23,7 +23,21 @@ namespace StealthDesk.Agent.Windows.DesktopClients;
 [SupportedOSPlatform("windows6.1")]
 internal sealed class WindowsDesktopClientPipeServer(string pipeName, int sessionId) : IDesktopClientPipeServer
 {
-  public NamedPipeServerStream Create() => sessionId == 0 ? Pipes.CreateServer(pipeName, Security()) : Pipes.CreateServer(pipeName);
+  private bool _ownsThePipe;
+
+  // The first instance claims the name with FirstPipeInstance, so the agent fails loudly instead of serving
+  // alongside a program that squatted the pipe before it (and could then pose as the agent to desktop clients).
+  // Once the agent owns the name, its access rules keep users from adding instances, so the rest need no flag.
+  // The flag stays on every attempt until one succeeds, so a lost startup race keeps being retried, not accepted.
+  public NamedPipeServerStream Create()
+  {
+    var firstInstance = !_ownsThePipe;
+    var pipe = sessionId == 0
+      ? Pipes.CreateServer(pipeName, Security(), firstInstance)
+      : Pipes.CreateServer(pipeName, firstInstance);
+    _ownsThePipe = true;
+    return pipe;
+  }
 
   public static PipeSecurity Security()
   {

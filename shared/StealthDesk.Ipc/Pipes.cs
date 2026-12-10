@@ -14,22 +14,32 @@ public static class Pipes
   public static string NameFor(string instance, bool isDebugBuild) =>
     isDebugBuild ? $"{Brand.Key}-debug-{instance}" : $"{Brand.Key}-{instance}";
 
-  /// <summary>A new server end of <paramref name="name"/>, with the default access of the process creating it.</summary>
-  public static NamedPipeServerStream CreateServer(string name) =>
-    new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+  /// <summary>
+  /// A new server end of <paramref name="name"/>, with the default access of the process creating it. When
+  /// <paramref name="firstInstance"/> is set, creation fails if the name already exists, so a program that squatted
+  /// the pipe before the agent can't be mistaken for it.
+  /// </summary>
+  public static NamedPipeServerStream CreateServer(string name, bool firstInstance = false) =>
+    new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, Options(firstInstance));
 
-  /// <summary>A new server end of <paramref name="name"/> that only <paramref name="security"/> lets in.</summary>
+  /// <summary>
+  /// A new server end of <paramref name="name"/> that only <paramref name="security"/> lets in. When
+  /// <paramref name="firstInstance"/> is set, creation fails if the name already exists.
+  /// </summary>
   [SupportedOSPlatform("windows")]
-  public static NamedPipeServerStream CreateServer(string name, PipeSecurity security) =>
+  public static NamedPipeServerStream CreateServer(string name, PipeSecurity security, bool firstInstance = false) =>
     NamedPipeServerStreamAcl.Create(
       name,
       PipeDirection.InOut,
       NamedPipeServerStream.MaxAllowedServerInstances,
       PipeTransmissionMode.Byte,
-      PipeOptions.Asynchronous,
+      Options(firstInstance),
       inBufferSize: 0,
       outBufferSize: 0,
       security);
+
+  private static PipeOptions Options(bool firstInstance) =>
+    firstInstance ? PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance : PipeOptions.Asynchronous;
 
   /// <summary>
   /// The client end of <paramref name="name"/> on this machine, once a server takes it; throws
