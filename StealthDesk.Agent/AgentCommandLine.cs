@@ -2,7 +2,9 @@ using System.CommandLine;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using StealthDesk.Agent.Core;
+using StealthDesk.Agent.Core.Connection;
 using StealthDesk.Agent.Core.Heartbeat;
+using StealthDesk.Agent.Core.Settings;
 using StealthDesk.Agent.Windows;
 using StealthDesk.Agent.Windows.Service;
 using StealthDesk.Branding;
@@ -48,6 +50,12 @@ internal static class AgentCommandLine
 
         if (Uri.TryCreate(text, UriKind.Absolute, out var address) && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps))
         {
+          if (ServerAddress.InsecureReason(address) is { } insecure)
+          {
+            result.AddError($"--server: {insecure}");
+            return null;
+          }
+
           return address;
         }
 
@@ -208,6 +216,15 @@ internal static class AgentCommandLine
     }
 
     using var host = BuildAgent(args, startup, serveDesktopClients: false);
+
+    // install takes --server, which is checked as it's parsed; update reuses the saved address, checked here. Either
+    // way, refuse a remote plain-http server before joining rather than send the installer key over it.
+    if (host.Services.GetRequiredService<ISettingsStore>().Current.ServerUrl is { } serverUrl
+      && ServerAddress.InsecureReason(serverUrl) is { } insecure)
+    {
+      return insecure;
+    }
+
     await host.StartAsync(cancellationToken);
     try
     {
