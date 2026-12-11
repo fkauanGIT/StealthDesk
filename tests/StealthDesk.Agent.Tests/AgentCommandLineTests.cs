@@ -39,6 +39,31 @@ public class AgentCommandLineTests
     Assert.Contains(address, error.Message, StringComparison.Ordinal);
   }
 
+  [Theory]
+  [InlineData("http://desk.example.com")]
+  [InlineData("http://192.0.2.10:8080")]
+  public void ARemotePlainHttpServer_IsRefused_NamingTheOptionHttpsAndTheAddress(string address)
+  {
+    var parse = Parse("run", "--server", address);
+
+    var error = Assert.Single(parse.Errors);
+    Assert.Contains("--server", error.Message, StringComparison.Ordinal);
+    Assert.Contains("https", error.Message, StringComparison.Ordinal);
+    Assert.Contains(address, error.Message, StringComparison.Ordinal);
+  }
+
+  [Theory]
+  [InlineData("https://desk.example.com")]
+  [InlineData("http://localhost:8080")]
+  [InlineData("http://127.0.0.1:5099")]
+  public void AnHttpsServer_OrHttpToThisMachine_IsTaken(string address)
+  {
+    var parse = Parse("run", "--server", address);
+
+    Assert.Empty(parse.Errors);
+    Assert.Equal(new Uri(address), parse.GetValue<Uri?>("--server"));
+  }
+
   [Fact]
   public async Task RunningWithAnAddressItCantUse_ExitsWithTheError_WithoutStartingTheAgent()
   {
