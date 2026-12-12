@@ -120,9 +120,13 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
       WriteAppsEntry();
       output.WriteLine($"Installed: the {installation.ServiceName} service is running.");
     }
-    catch (Exception ex) when (ex is not OperationCanceledException)
+    catch (Exception ex)
     {
-      output.WriteLine($"Install failed: {ex.Message}");
+      // Ctrl+C during the acceptance wait cancels too: that still has to put the previous agent back and clear the
+      // staged folders, not leave a half-swapped install behind, so cancellation is handled like any other failure.
+      output.WriteLine(ex is OperationCanceledException
+        ? "Cancelled: putting the agent that was installed back."
+        : $"Install failed: {ex.Message}");
       if (existingService)
       {
         RestorePrevious();
