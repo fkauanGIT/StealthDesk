@@ -53,12 +53,17 @@ internal sealed class FakeInventory : IDeviceInventory
 internal sealed class WatchedClock() : FakeTimeProvider(new DateTimeOffset(2026, 9, 29, 12, 0, 0, TimeSpan.Zero))
 {
   private readonly TaskCompletionSource _timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+  private int _timers;
 
   public Task TimerCreated => _timerCreated.Task;
+
+  /// <summary>How many timers have been created so far, so a test can wait for the next one before moving time.</summary>
+  public int TimersCreated => Volatile.Read(ref _timers);
 
   public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
   {
     var timer = base.CreateTimer(callback, state, dueTime, period);
+    Interlocked.Increment(ref _timers);
     _timerCreated.TrySetResult();
     return timer;
   }
