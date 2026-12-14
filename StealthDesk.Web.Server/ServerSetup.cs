@@ -137,7 +137,9 @@ public static class ServerSetup
     app.MapTenantSettingEndpoints();
     app.MapAgentDownloadEndpoints();
     app.MapServerAdministrationEndpoints();
-    app.MapGet(Routes.ServerVersion, () => typeof(ServerSetup).Assembly.GetName().Version?.ToString() ?? "unknown").AllowAnonymous();
+    // Needs a signed-in caller: the exact version tells an anonymous scanner which servers are unpatched, and the web
+    // client never reads it before sign-in.
+    app.MapGet(Routes.ServerVersion, () => typeof(ServerSetup).Assembly.GetName().Version?.ToString() ?? "unknown").RequireAuthorization();
     app.MapHub<AgentGatewayHub>(Routes.AgentGateway);
     app.MapHub<DashboardHub>(Routes.Dashboard);
     app.MapRelay();

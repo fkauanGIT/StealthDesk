@@ -51,7 +51,6 @@ public class TenantIsolationTests
 
     Assert.True(reply.Accepted, reply.Error);
     Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health", Cancel)).StatusCode);
-    Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Routes.ServerVersion, Cancel)).StatusCode);
   }
 
   [Fact]

@@ -61,6 +61,6 @@ and the hubs until they change it.
 
 | Path | Transport | Purpose |
 |------|-----------|---------|
-| `/api/internal/version/server` | HTTP | Returns the server version. |
+| `/api/internal/version/server` | HTTP | Returns the server version. Needs a signed-in caller, so the version isn't exposed to anonymous scanners. |
 | `/health/ready` | HTTP | Readiness: every check must pass, including that the database answers. `/health` does the same. |
 | `/health/live` | HTTP | Liveness: only that the process responds, so a server waiting for its database isn't restarted. `/alive` does the same. |
