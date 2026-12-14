@@ -11,6 +11,12 @@ holds the certificate. See [Behind a reverse proxy](../guides/reverse-proxy.md).
 `Secure` only once that trust is in place — so a server exposed without a correctly configured proxy may hand out
 cookies that aren't marked `Secure`.
 
+Every response carries browser security headers: a `Content-Security-Policy` that keeps scripts, styles and
+connections on the server's own origin (`default-src 'self'`) and forbids the page being framed
+(`frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, and `Strict-Transport-Security` once the request
+reaches the server over HTTPS. These are defense in depth against content injection and clickjacking, not a
+replacement for signing in.
+
 ## Signing in
 
 A person signs in with a cookie session, or a bearer token if `Accounts:EnableBearerLogin` is on. Passwords are
