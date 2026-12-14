@@ -41,6 +41,18 @@ public sealed class DesktopClientPipeTests : IAsyncDisposable
 
   private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+  /// <summary>Polls until the condition holds, with a real-time ceiling so a hung client fails the test instead of it.</summary>
+  private static async Task WaitUntil(Func<bool> condition)
+  {
+    var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+    while (!condition() && DateTime.UtcNow < deadline)
+    {
+      await Task.Delay(20, Token);
+    }
+
+    Assert.True(condition(), "Timed out waiting for the client.");
+  }
+
   [Fact]
   public async Task TheAgentAsks_AndTheClientAnswers()
   {
@@ -202,24 +214,30 @@ public sealed class DesktopClientPipeTests : IAsyncDisposable
       }
     }, Token);
 
-    var clock = new FakeTimeProvider();
+    // The clock moves only once the client is parked on its retry timer, never on a real-time schedule: under load a
+    // slow pipe attempt used to let a fixed-interval test race the fake clock past a minute while the client still tried.
+    var clock = new WatchedClock();
     var start = clock.GetUtcNow();
     var lifetime = new TestLifetime();
     var client = new AgentConnection(_pipeName, Hello, new TestClientEndpoint(), lifetime, clock, NullLogger<AgentConnection>.Instance);
     await client.StartAsync(Token);
     try
     {
-      for (var i = 0; i < 40 && !lifetime.Stopped; i++)
+      var advanced = 0;
+      while (!lifetime.Stopped)
       {
-        await Task.Delay(200, Token);
-        if (!lifetime.Stopped)
+        // Wait for the client to fail an attempt and park on a retry timer this test hasn't moved past yet.
+        await WaitUntil(() => clock.TimersCreated > advanced || lifetime.Stopped);
+        if (lifetime.Stopped)
         {
-          Assert.True(clock.GetUtcNow() - start < AgentConnection.GiveUpAfter + AgentConnection.RetryEvery, "The client kept trying past a minute.");
-          clock.Advance(AgentConnection.RetryEvery);
+          break;
         }
+
+        Assert.True(clock.GetUtcNow() - start < AgentConnection.GiveUpAfter + AgentConnection.RetryEvery, "The client kept trying past a minute.");
+        clock.Advance(AgentConnection.RetryEvery);
+        advanced++;
       }
 
-      Assert.True(lifetime.Stopped, "The client never gave up.");
       Assert.True(client.GaveUp);
       Assert.True(clock.GetUtcNow() - start >= AgentConnection.GiveUpAfter, "The client gave up before a minute.");
     }
