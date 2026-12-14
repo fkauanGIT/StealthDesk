@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using StealthDesk.Branding;
@@ -76,15 +77,27 @@ public class ServerStartupTests
   }
 
   [Fact]
-  public async Task VersionEndpoint_ReportsTheProductVersion()
+  public async Task VersionEndpoint_ReportsTheProductVersion_ToASignedInCaller()
   {
     using var server = ServerHost.InMemory();
-    using var client = server.CreateClient();
+    using var client = await TestAccounts.SignedInClientAsync(server);
 
     var version = await client.GetStringAsync(Routes.ServerVersion, TestContext.Current.CancellationToken);
 
     // Update together with <Version> in Directory.Build.props when a release is cut.
     Assert.Equal("1.4.0.0", version);
+  }
+
+  [Fact]
+  public async Task VersionEndpoint_RefusesAnAnonymousCaller()
+  {
+    using var server = ServerHost.InMemory();
+    using var client = server.CreateClient();
+
+    using var response = await client.GetAsync(Routes.ServerVersion, TestContext.Current.CancellationToken);
+
+    // The exact version mustn't leak to anyone scanning the internet for unpatched servers.
+    Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
   }
 
   [Fact]

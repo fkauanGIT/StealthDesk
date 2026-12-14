@@ -1,4 +1,3 @@
-using StealthDesk.Contracts;
 using StealthDesk.Server.Tests.Infrastructure;
 
 namespace StealthDesk.Server.Tests;
@@ -15,7 +14,7 @@ public sealed class SecurityHeadersTests
     using var server = ServerHost.InMemory();
     using var client = server.CreateClient();
 
-    using var response = await client.GetAsync(Routes.ServerVersion, Cancel);
+    using var response = await client.GetAsync("/health", Cancel);
 
     var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
     Assert.Contains("frame-ancestors 'none'", policy, StringComparison.Ordinal);
@@ -28,7 +27,7 @@ public sealed class SecurityHeadersTests
     using var server = ServerHost.InMemory();
     using var client = server.CreateClient();
 
-    using var response = await client.GetAsync(Routes.ServerVersion, Cancel);
+    using var response = await client.GetAsync("/health", Cancel);
 
     Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
   }
@@ -39,7 +38,7 @@ public sealed class SecurityHeadersTests
     using var server = ServerHost.InMemory();
     using var client = server.CreateClient();
 
-    using var response = await client.GetAsync(Routes.ServerVersion, Cancel);
+    using var response = await client.GetAsync("/health", Cancel);
 
     Assert.False(response.Headers.Contains("Strict-Transport-Security"));
   }
@@ -50,7 +49,7 @@ public sealed class SecurityHeadersTests
     using var server = TestProxy.AddTo(ServerHost.InMemory()).With("ReverseProxy:TrustedProxies:0", Proxy);
     using var client = new TestProxy(Proxy) { ForwardedProto = "https" }.Client(server);
 
-    using var response = await client.GetAsync(Routes.ServerVersion, Cancel);
+    using var response = await client.GetAsync("/health", Cancel);
 
     var hsts = Assert.Single(response.Headers.GetValues("Strict-Transport-Security"));
     Assert.Contains("max-age=", hsts, StringComparison.Ordinal);
