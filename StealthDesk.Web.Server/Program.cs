@@ -11,6 +11,9 @@ await app.PrepareDatabaseAsync();
 // First, so everything after it sees the client instead of the proxy.
 await app.UseStealthDeskForwardedHeadersAsync();
 
+// Right after it, so HSTS reads the scheme the browser used and every response carries the headers.
+app.UseMiddleware<SecurityHeadersMiddleware>();
+
 if (app.Environment.IsDevelopment())
 {
   app.UseWebAssemblyDebugging();
