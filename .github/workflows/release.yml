@@ -209,11 +209,19 @@ jobs:
         with:
           dotnet-version: 10.x
 
+      # Restore and build run code shipped by packages (MSBuild targets, analysers, source generators). That happens
+      # here, without the key, so a compromised build-time dependency can't read it.
+      - name: Build the signing tool
+        run: |
+          dotnet build .github/scripts/agent-signing.cs --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw "The signing tool didn't build." }
+
+      # Only our own code runs with the key present: --no-build runs the tool built above and compiles nothing.
       - name: Sign the agent
         env:
           AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
         run: |
-          dotnet run .github/scripts/agent-signing.cs -- sign dist/StealthDesk.Agent.zip $env:VERSION
+          dotnet run --no-build --configuration Release .github/scripts/agent-signing.cs -- sign dist/StealthDesk.Agent.zip $env:VERSION
           if ($LASTEXITCODE -ne 0) { throw "The agent wasn't signed." }
 
       # The server in the image serves the signature next to the zip it signs; nothing else in the tested image changes.
