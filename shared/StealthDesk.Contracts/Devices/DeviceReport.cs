@@ -19,9 +19,6 @@ public sealed record DeviceReport
   public string DnsName { get; init; } = string.Empty;
   public string AgentVersion { get; init; } = string.Empty;
 
-  /// <summary>The agent's last failed attempt to update itself, or null when there is none to report.</summary>
-  public UpdateFailure? FailedUpdate { get; init; }
-
   public DevicePlatform Platform { get; init; }
   public string OsDescription { get; init; } = string.Empty;
   public Architecture OsArchitecture { get; init; }

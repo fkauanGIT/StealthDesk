@@ -49,6 +49,19 @@ public sealed class AgentGatewayHub(
     }
   }
 
+  public async Task<GatewayReply<bool>> SubmitUpdateFailure(SignedEnvelope<UpdateFailureReport> envelope)
+  {
+    try
+    {
+      return await processor.ProcessUpdateFailureAsync(envelope, Context.ConnectionAborted);
+    }
+    catch (Exception ex)
+    {
+      logger.LogError(ex, "Failed to process an update failure on connection {ConnectionId}.", Context.ConnectionId);
+      return GatewayReply.Refuse<bool>("The update failure could not be processed.");
+    }
+  }
+
   // The device is the one this connection reported as, proven by its signature: output can't be sent as another one.
   public async Task SendTerminalOutput(TerminalOutput output)
   {

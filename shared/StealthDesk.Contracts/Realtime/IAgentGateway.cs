@@ -13,6 +13,13 @@ public interface IAgentGateway
   Task<GatewayReply<ReportReceipt>> SubmitReport(SignedEnvelope<DeviceReport> envelope);
 
   /// <summary>
+  /// Records the agent's last failed self-update, signed on its own so the heartbeat report stays unchanged. The
+  /// server verifies it against the device's known key and keeps it until the device runs that version or a newer one.
+  /// Answered true once stored.
+  /// </summary>
+  Task<GatewayReply<bool>> SubmitUpdateFailure(SignedEnvelope<UpdateFailureReport> envelope);
+
+  /// <summary>
   /// Output of a terminal session, for the browser that opened it. The server delivers it only to that browser, and
   /// only when the session was opened on this agent's device; anything else is dropped.
   /// </summary>

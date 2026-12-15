@@ -27,10 +27,11 @@ Only an installed agent updates itself.
 
 ## When an update fails
 
-Each heartbeat carries the agent's last failed update — the version it tried, why it didn't install, and when. The
-server keeps that on the device until the device runs that version or a newer one, so a device's page shows what went
-wrong and the device list can point out devices whose update failed or whose agent is behind the build the server
-hands out.
+When an update fails, the agent sends the server its own signed message — the version it tried, why it didn't install,
+and when — separate from the heartbeat, so the heartbeat report never changes shape and older servers keep accepting
+it. The server keeps that failure on the device until a heartbeat reports the device running that version or a newer
+one, so a device's page shows what went wrong and the device list can point out devices whose update failed or whose
+agent is behind the build the server hands out.
 
 Once an agent has given up on a version, someone with **Manage updates** permission can ask it to try again from the
 device; that attempt runs at once and ignores the three-try limit for that one try. If there is nothing newer to

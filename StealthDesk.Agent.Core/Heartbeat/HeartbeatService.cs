@@ -66,7 +66,6 @@ public sealed class HeartbeatService(
         DeviceId = identity.DeviceId,
         TenantId = identity.TenantId,
         InstallerKey = _accepted || string.IsNullOrWhiteSpace(identity.InstallerKey) ? null : identity.InstallerKey,
-        FailedUpdate = FailedUpdateToReport(captured.AgentVersion),
       };
 
       var privateKey = await EnsurePrivateKeyAsync(identity, cancellationToken);
@@ -90,6 +89,8 @@ public sealed class HeartbeatService(
       _firstAnswer.TrySetResult(null);
 
       logger.LogDebug("Heartbeat accepted.");
+
+      await ReportFailedUpdateAsync(receipt.DeviceId, captured.AgentVersion, privateKey);
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
@@ -98,6 +99,30 @@ public sealed class HeartbeatService(
     finally
     {
       _sending.Release();
+    }
+  }
+
+  // The failure rides its own signed message, not the heartbeat report, so the report's shape never changes and older
+  // servers keep verifying it. A server that doesn't know the call yet just rejects it; that's fine.
+  private async Task ReportFailedUpdateAsync(Guid deviceId, string agentVersion, string privateKey)
+  {
+    if (FailedUpdateToReport(agentVersion) is not { } failure)
+    {
+      return;
+    }
+
+    try
+    {
+      var report = new Contracts.Devices.UpdateFailureReport(deviceId, failure);
+      var reply = await channel.Server.SubmitUpdateFailure(signer.Sign(report, privateKey));
+      if (!reply.Accepted)
+      {
+        logger.LogWarning("The server refused the update failure: {Reason}", reply.Error);
+      }
+    }
+    catch (Exception ex)
+    {
+      logger.LogDebug(ex, "Could not report the failed update; the server may not accept it yet.");
     }
   }
 

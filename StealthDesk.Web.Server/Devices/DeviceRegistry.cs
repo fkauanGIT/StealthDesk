@@ -20,6 +20,12 @@ public interface IDeviceRegistry
     CancellationToken cancellationToken = default);
 
   /// <summary>
+  /// Records the agent's last failed self-update on the device, replacing any earlier one. A failure for a version the
+  /// device already runs is ignored. Returns the device, or null if it is unknown.
+  /// </summary>
+  Task<DeviceRecord?> SaveUpdateFailureAsync(Guid deviceId, UpdateFailure failure, CancellationToken cancellationToken = default);
+
+  /// <summary>
   /// Marks the device offline, but only if <paramref name="connectionId"/> is still its current connection:
   /// after a quick reconnect, the old connection closing must not hide the new one.
   /// Returns the device marked offline, or null if nothing changed.
@@ -73,6 +79,27 @@ public sealed class DeviceRegistry(StealthDeskDb db, ILogger<DeviceRegistry> log
       db.Entry(device).Property(x => x.IsOnline).IsModified = true;
     }
 
+    await db.SaveChangesAsync(cancellationToken);
+    return device;
+  }
+
+  public async Task<DeviceRecord?> SaveUpdateFailureAsync(Guid deviceId, UpdateFailure failure, CancellationToken cancellationToken = default)
+  {
+    var device = await db.Devices.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == deviceId, cancellationToken);
+    if (device is null)
+    {
+      return null;
+    }
+
+    // A failure for a version the device already runs (or has passed) would be cleared again on the next heartbeat.
+    if (NormalizeVersion(failure.Version) <= NormalizeVersion(device.AgentVersion))
+    {
+      return device;
+    }
+
+    device.FailedUpdateVersion = Fit(failure.Version, DeviceRecord.AgentVersionMax);
+    device.FailedUpdateReason = Fit(failure.Reason, DeviceRecord.UpdateFailureReasonMax);
+    device.FailedUpdateAt = failure.At;
     await db.SaveChangesAsync(cancellationToken);
     return device;
   }
@@ -139,20 +166,20 @@ public sealed class DeviceRegistry(StealthDeskDb db, ILogger<DeviceRegistry> log
     device.LocalIpV6 = Fit(report.LocalIpV6, DeviceRecord.IpV6Max);
     device.Disks = [.. report.Disks];
 
-    // The agent stops reporting a failure once it runs that version or newer, so mirroring it clears a resolved one.
-    if (report.FailedUpdate is { } failure)
-    {
-      device.FailedUpdateVersion = Fit(failure.Version, DeviceRecord.AgentVersionMax);
-      device.FailedUpdateReason = Fit(failure.Reason, DeviceRecord.UpdateFailureReasonMax);
-      device.FailedUpdateAt = failure.At;
-    }
-    else
+    // A failure is kept until the device runs that version or a newer one; a heartbeat that reports catching up clears it.
+    if (device.FailedUpdateVersion is { } failedVersion
+      && NormalizeVersion(report.AgentVersion) >= NormalizeVersion(failedVersion))
     {
       device.FailedUpdateVersion = null;
       device.FailedUpdateReason = null;
       device.FailedUpdateAt = null;
     }
   }
+
+  // "1.5" and "1.5.0.0" mean the same version; a build or revision the other lacks counts as zero, and anything
+  // unparseable is treated as the lowest version so it never looks newer than a real one.
+  private static Version NormalizeVersion(string? value) =>
+    Version.TryParse(value, out var version) ? new Version(version.Major, version.Minor, Math.Max(version.Build, 0)) : new Version(0, 0, 0);
 
   private static string Fit(string? value, int maxLength) =>
     string.IsNullOrEmpty(value) ? string.Empty : value.Length <= maxLength ? value : value[..maxLength];

@@ -82,7 +82,7 @@ public sealed class HeartbeatServiceTests : IDisposable
   }
 
   [Fact]
-  public async Task Heartbeat_ReportsAFailedUpdate_FromTheUpdateState()
+  public async Task Heartbeat_ReportsAFailedUpdate_SignedAndApartFromTheReport()
   {
     var at = _clock.GetUtcNow().AddMinutes(-3);
     new UpdateStateStore(_folder.Paths).Write(new UpdateState("1.6.0", 3,
@@ -91,10 +91,11 @@ public sealed class HeartbeatServiceTests : IDisposable
 
     await heartbeat.SendNowAsync(TestContext.Current.CancellationToken);
 
-    var reported = _channel.Received.Single().Payload.FailedUpdate;
-    Assert.NotNull(reported);
-    Assert.Equal("1.6.0", reported.Version);
-    Assert.Equal("The build wasn't signed by a trusted key.", reported.Reason);
+    var envelope = Assert.Single(_channel.UpdateFailures);
+    Assert.Equal("1.6.0", envelope.Payload.Failure.Version);
+    Assert.Equal("The build wasn't signed by a trusted key.", envelope.Payload.Failure.Reason);
+    // It carries its own signature, like the report, so the server can trust it on its own.
+    Assert.True(new MessageSigner(TimeProvider.System).HasValidSignature(envelope, envelope.SignerKey));
   }
 
   [Fact]
@@ -107,7 +108,7 @@ public sealed class HeartbeatServiceTests : IDisposable
 
     await heartbeat.SendNowAsync(TestContext.Current.CancellationToken);
 
-    Assert.Null(_channel.Received.Single().Payload.FailedUpdate);
+    Assert.Empty(_channel.UpdateFailures);
   }
 
   [Fact]
