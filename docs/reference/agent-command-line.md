@@ -30,6 +30,7 @@ report. Both are saved and reused on every later run: that is the device's ident
 |---|---|
 | Server address | `Agent:ServerUrl` in [`StealthDesk.Agent/appsettings.json`](https://github.com/fkauanGIT/StealthDesk/blob/main/StealthDesk.Agent/appsettings.json), or `--server <url>` |
 | Installer key (never saved by the agent) | `Agent:InstallerKey`, or `--installer-key <key>` (`-k`) |
+| Automatic updates (on unless set) | `Agent:AutomaticUpdates`; set `false` to turn [updating from the server](../explanation/agent-updates.md) off |
 | Identity (device id, tenant, private key) | `C:\ProgramData\StealthDesk\Debug\default\agent-settings.json` |
 | Logs (one file per day, kept for 7 days) | `C:\ProgramData\StealthDesk\Debug\default\logs\` |
 
