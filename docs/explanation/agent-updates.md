@@ -23,7 +23,18 @@ Verifying and running happen from that protected folder, so nothing can swap the
 If an update to a given version fails three times, the agent stops trying that version until the server offers a
 different one — so a bad build can't send an agent into an endless update loop.
 
-Only an installed agent updates itself. A build run from a console (`agent run`) and a debug build never replace
+Only an installed agent updates itself.
+
+## When an update fails
+
+Each heartbeat carries the agent's last failed update — the version it tried, why it didn't install, and when. The
+server keeps that on the device until the device runs that version or a newer one, so a device's page shows what went
+wrong and the device list can point out devices whose update failed or whose agent is behind the build the server
+hands out.
+
+Once an agent has given up on a version, someone with **Manage updates** permission can ask it to try again from the
+device; that attempt runs at once and ignores the three-try limit for that one try. If there is nothing newer to
+install the request simply does nothing. A build run from a console (`agent run`) and a debug build never replace
 themselves, and nothing is downloaded on platforms where the agent doesn't install as a service.
 
 ## Turning it off

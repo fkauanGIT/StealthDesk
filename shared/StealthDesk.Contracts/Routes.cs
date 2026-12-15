@@ -21,6 +21,7 @@ public static class Routes
   public static string DeviceDeleteFile(Guid id, string path) =>
     $"{Device(id)}/files?path={Uri.EscapeDataString(path)}";
   public static string DevicePower(Guid id, Devices.PowerAction action) => $"{Device(id)}/power?action={action}";
+  public static string DeviceUpdateRetry(Guid id) => $"{Device(id)}/update/retry";
   public static string DeviceWake(Guid id) => $"{Device(id)}/wake";
   public static string DeviceLogs(Guid id) => $"{Device(id)}/logs";
   public static string DeviceLogDownload(Guid id, string fileName) => $"{Device(id)}/logs/download?fileName={Uri.EscapeDataString(fileName)}";

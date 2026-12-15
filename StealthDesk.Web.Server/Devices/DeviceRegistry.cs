@@ -138,6 +138,20 @@ public sealed class DeviceRegistry(StealthDeskDb db, ILogger<DeviceRegistry> log
     device.LocalIpV4 = Fit(report.LocalIpV4, DeviceRecord.IpV4Max);
     device.LocalIpV6 = Fit(report.LocalIpV6, DeviceRecord.IpV6Max);
     device.Disks = [.. report.Disks];
+
+    // The agent stops reporting a failure once it runs that version or newer, so mirroring it clears a resolved one.
+    if (report.FailedUpdate is { } failure)
+    {
+      device.FailedUpdateVersion = Fit(failure.Version, DeviceRecord.AgentVersionMax);
+      device.FailedUpdateReason = Fit(failure.Reason, DeviceRecord.UpdateFailureReasonMax);
+      device.FailedUpdateAt = failure.At;
+    }
+    else
+    {
+      device.FailedUpdateVersion = null;
+      device.FailedUpdateReason = null;
+      device.FailedUpdateAt = null;
+    }
   }
 
   private static string Fit(string? value, int maxLength) =>

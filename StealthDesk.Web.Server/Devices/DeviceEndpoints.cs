@@ -311,6 +311,29 @@ public static class DeviceEndpoints
       return Results.Ok();
     }).RequireAuthorization().ChecksPermission(PermissionNames.DevicePowerManage);
 
+    endpoints.MapPost($"{Routes.Devices}/{{id:guid}}/update/retry", async (
+      Guid id,
+      ClaimsPrincipal user,
+      IAuthorizationService authorization,
+      IAgentCalls agents,
+      StealthDeskDb db,
+      CancellationToken cancellationToken) =>
+    {
+      var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+      if (device is null || !(await authorization.AuthorizeAsync(user, device, PermissionPolicies.For(PermissionNames.DeviceUpdateManage))).Succeeded)
+      {
+        return Results.NotFound();
+      }
+
+      var asked = await agents.CallAsync(device.Id, (agent, token) => agent.RetryUpdate(token), cancellationToken);
+      if (!asked.Accepted)
+      {
+        return Results.Problem(asked.Error, statusCode: StatusCodes.Status409Conflict);
+      }
+
+      return Results.Ok();
+    }).RequireAuthorization().ChecksPermission(PermissionNames.DeviceUpdateManage);
+
     endpoints.MapPost($"{Routes.Devices}/{{id:guid}}/wake", async (
       Guid id,
       ClaimsPrincipal user,
@@ -474,6 +497,12 @@ public static class DeviceEndpoints
     }
   }
 
+  // The build hands out an agent whose version matches this server's, so an older agent is behind.
+  private static readonly Version ServerAgentVersion = NormalizeVersion(typeof(DeviceEndpoints).Assembly.GetName().Version?.ToString());
+
+  private static Version NormalizeVersion(string? version) =>
+    Version.TryParse(version, out var v) ? new Version(v.Major, v.Minor, v.Build < 0 ? 0 : v.Build) : new Version(0, 0, 0);
+
   public static DeviceSummary ToSummary(DeviceRecord device) => new()
   {
     Id = device.Id,
@@ -501,6 +530,10 @@ public static class DeviceEndpoints
     Disks = device.Disks,
     IsOnline = device.IsOnline,
     LastSeen = device.LastSeen,
+    FailedUpdate = device.FailedUpdateVersion is { } failedVersion && device.FailedUpdateAt is { } failedAt
+      ? new UpdateFailure { Version = failedVersion, Reason = device.FailedUpdateReason ?? string.Empty, At = failedAt }
+      : null,
+    IsOutdated = NormalizeVersion(device.AgentVersion) is var agent && agent > new Version(0, 0, 0) && agent < ServerAgentVersion,
     GroupIds = [.. device.GroupMemberships.Select(x => x.DeviceGroupId).Order()],
   };
 }

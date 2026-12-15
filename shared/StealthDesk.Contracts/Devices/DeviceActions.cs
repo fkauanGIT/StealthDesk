@@ -16,6 +16,7 @@ namespace StealthDesk.Contracts.Devices;
 /// <param name="ManagePower">Restart or shut down the device.</param>
 /// <param name="SendWake">Wake the device over the network when it's offline.</param>
 /// <param name="ReadLogs">View or download the agent's own log files.</param>
+/// <param name="ManageUpdates">Ask the agent to try a failed update again.</param>
 [MessagePackObject(keyAsPropertyName: true)]
 public sealed record DeviceActions(
   bool UseTerminal,
@@ -31,4 +32,5 @@ public sealed record DeviceActions(
   bool UploadFiles = false,
   bool ManagePower = false,
   bool SendWake = false,
-  bool ReadLogs = false);
+  bool ReadLogs = false,
+  bool ManageUpdates = false);

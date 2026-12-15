@@ -33,6 +33,7 @@ public sealed class HeartbeatService(
   IDeviceInventory inventory,
   ISettingsStore settings,
   IMessageSigner signer,
+  Updates.UpdateStateStore updateState,
   IOptions<HeartbeatOptions> options,
   TimeProvider clock,
   ILogger<HeartbeatService> logger) : BackgroundService, IHeartbeat
@@ -59,11 +60,13 @@ public sealed class HeartbeatService(
       }
 
       var identity = settings.Current;
-      var report = await inventory.CaptureAsync(cancellationToken) with
+      var captured = await inventory.CaptureAsync(cancellationToken);
+      var report = captured with
       {
         DeviceId = identity.DeviceId,
         TenantId = identity.TenantId,
         InstallerKey = _accepted || string.IsNullOrWhiteSpace(identity.InstallerKey) ? null : identity.InstallerKey,
+        FailedUpdate = FailedUpdateToReport(captured.AgentVersion),
       };
 
       var privateKey = await EnsurePrivateKeyAsync(identity, cancellationToken);
@@ -97,6 +100,13 @@ public sealed class HeartbeatService(
       _sending.Release();
     }
   }
+
+  // Don't report a failure for a version the agent already runs: the update either succeeded or was overtaken.
+  private Contracts.Devices.UpdateFailure? FailedUpdateToReport(string agentVersion) =>
+    updateState.Read().Failure is { } failure
+      && Updates.AgentUpdater.NormalizeVersion(failure.Version) > Updates.AgentUpdater.NormalizeVersion(agentVersion)
+        ? failure
+        : null;
 
   public override void Dispose()
   {

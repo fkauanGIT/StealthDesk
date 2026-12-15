@@ -49,6 +49,13 @@ public interface IAgentCallbacks
   Task<GatewayReply<string>> GetAgentVersion(CancellationToken cancellationToken);
 
   /// <summary>
+  /// Has the agent check its server for a newer build and install it now, even if it had stopped retrying this
+  /// version. Answered true when the agent updates itself, so the installed service never answers (it is replaced);
+  /// false when there was nothing newer to install or this agent doesn't update itself.
+  /// </summary>
+  Task<GatewayReply<bool>> RetryUpdate(CancellationToken cancellationToken);
+
+  /// <summary>
   /// Starts a terminal session with this id, which sends its banner and first prompt through
   /// <see cref="IAgentGateway.SendTerminalOutput"/> before the answer. A session already running is left as it is.
   /// </summary>

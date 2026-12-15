@@ -3,7 +3,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using StealthDesk.Agent.Core.Heartbeat;
 using StealthDesk.Agent.Core.Settings;
+using StealthDesk.Agent.Core.Updates;
 using StealthDesk.Agent.Tests.Fakes;
+using StealthDesk.Contracts.Devices;
 using StealthDesk.Contracts.Messaging;
 using StealthDesk.Core.Security;
 
@@ -77,6 +79,35 @@ public sealed class HeartbeatServiceTests : IDisposable
     Assert.True(await Wait.UntilAsync(() => _channel.Received.Count == 2), "No heartbeat after two intervals.");
 
     await heartbeat.StopAsync(TestContext.Current.CancellationToken);
+  }
+
+  [Fact]
+  public async Task Heartbeat_ReportsAFailedUpdate_FromTheUpdateState()
+  {
+    var at = _clock.GetUtcNow().AddMinutes(-3);
+    new UpdateStateStore(_folder.Paths).Write(new UpdateState("1.6.0", 3,
+      new UpdateFailure { Version = "1.6.0", Reason = "The build wasn't signed by a trusted key.", At = at }));
+    using var heartbeat = Create(_folder.OpenStore());
+
+    await heartbeat.SendNowAsync(TestContext.Current.CancellationToken);
+
+    var reported = _channel.Received.Single().Payload.FailedUpdate;
+    Assert.NotNull(reported);
+    Assert.Equal("1.6.0", reported.Version);
+    Assert.Equal("The build wasn't signed by a trusted key.", reported.Reason);
+  }
+
+  [Fact]
+  public async Task Heartbeat_OmitsAFailedUpdate_ForAVersionTheAgentAlreadyRuns()
+  {
+    // The inventory reports an empty version (0.0.0), so a failure for 0.0.0 is not newer and shouldn't be reported.
+    new UpdateStateStore(_folder.Paths).Write(new UpdateState("0.0.0", 1,
+      new UpdateFailure { Version = "0.0.0", Reason = "stale", At = _clock.GetUtcNow() }));
+    using var heartbeat = Create(_folder.OpenStore());
+
+    await heartbeat.SendNowAsync(TestContext.Current.CancellationToken);
+
+    Assert.Null(_channel.Received.Single().Payload.FailedUpdate);
   }
 
   [Fact]
@@ -190,6 +221,7 @@ public sealed class HeartbeatServiceTests : IDisposable
     new FakeInventory(),
     store,
     new MessageSigner(TimeProvider.System),
+    new UpdateStateStore(_folder.Paths),
     Options.Create(new HeartbeatOptions { Interval = _interval }),
     _clock,
     NullLogger<HeartbeatService>.Instance);

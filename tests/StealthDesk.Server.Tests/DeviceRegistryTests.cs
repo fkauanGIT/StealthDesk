@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using StealthDesk.Contracts.Devices;
 using StealthDesk.Server.Tests.Infrastructure;
 using StealthDesk.Web.Server.Accounts;
 using StealthDesk.Web.Server.Devices;
@@ -117,6 +118,33 @@ public class DeviceRegistryTests
     var device = await server.WithDbAsync(x => x.Devices.SingleAsync());
     Assert.Equal("new", device.ConnectionId);
     Assert.True(device.IsOnline);
+  }
+
+  [Fact]
+  public async Task SaveReport_StoresAFailedUpdate_AndClearsItWhenTheNextReportHasNone()
+  {
+    using var server = await ServerHost.OnPostgresAsync();
+    var tenantId = await DefaultTenant(server);
+    var at = DateTimeOffset.UtcNow.AddMinutes(-10);
+    var report = TestAgent.Report(Guid.NewGuid()) with
+    {
+      TenantId = tenantId,
+      FailedUpdate = new UpdateFailure { Version = "1.6.0", Reason = "The build couldn't be downloaded.", At = at },
+    };
+
+    await Save(server, report, allowNew: true);
+
+    var stored = await server.WithDbAsync(db => db.Devices.SingleAsync());
+    Assert.Equal("1.6.0", stored.FailedUpdateVersion);
+    Assert.Equal("The build couldn't be downloaded.", stored.FailedUpdateReason);
+
+    // The agent ran that version (or newer) and stops reporting the failure: the server clears it.
+    await Save(server, report with { FailedUpdate = null }, allowNew: false);
+
+    var cleared = await server.WithDbAsync(db => db.Devices.SingleAsync());
+    Assert.Null(cleared.FailedUpdateVersion);
+    Assert.Null(cleared.FailedUpdateReason);
+    Assert.Null(cleared.FailedUpdateAt);
   }
 
   private static Task<Guid> DefaultTenant(ServerHost server) =>
