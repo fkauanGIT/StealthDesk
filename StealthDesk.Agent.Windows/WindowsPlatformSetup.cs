@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -6,7 +7,9 @@ using StealthDesk.Agent.Core.DesktopClients;
 using StealthDesk.Agent.Core.Settings;
 using StealthDesk.Agent.Core.Inventory;
 using StealthDesk.Agent.Core.Power;
+using StealthDesk.Agent.Core.Updates;
 using StealthDesk.Agent.Windows.DesktopClients;
+using StealthDesk.Agent.Windows.Service;
 using StealthDesk.Branding;
 using StealthDesk.Contracts.Agents;
 using StealthDesk.Ipc;
@@ -51,6 +54,29 @@ public static class WindowsPlatformSetup
         provider.GetRequiredService<ILogger<WindowsDesktopClientLauncher>>());
     });
     services.AddHostedService<DesktopClientWatcher>();
+    return services;
+  }
+
+  /// <summary>
+  /// Updating from the server: the agent downloads a newer signed build, verifies it, and installs it. Register this
+  /// only for the installed service in a release build — never for a console run or a debug build, which must not
+  /// replace themselves.
+  /// </summary>
+  [SupportedOSPlatform("windows")]
+  public static IServiceCollection AddWindowsSelfUpdate(this IServiceCollection services)
+  {
+    services.AddHttpClient();
+    services.AddSingleton(InstalledAgentVersion.Current);
+    services.AddSingleton<ISelfInstaller, WindowsSelfInstaller>();
+    services.AddSingleton(provider => new AgentUpdater(
+      provider.GetRequiredService<IHttpClientFactory>().CreateClient("self-update"),
+      provider.GetRequiredService<ISettingsStore>(),
+      provider.GetRequiredService<IAgentPaths>(),
+      provider.GetRequiredService<ISelfInstaller>(),
+      provider.GetRequiredService<InstalledAgentVersion>(),
+      ReleaseSignature.TrustedKeys,
+      provider.GetRequiredService<ILogger<AgentUpdater>>()));
+    services.AddHostedService<SelfUpdateService>();
     return services;
   }
 

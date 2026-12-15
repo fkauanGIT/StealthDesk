@@ -15,6 +15,9 @@ public sealed record AgentSettings
 
   public Uri? ServerUrl { get; init; }
 
+  /// <summary>Whether the agent installs a newer signed build from its server by itself. On unless set to false.</summary>
+  public bool AutomaticUpdates { get; init; } = true;
+
   /// <summary>Ed25519 private key (base64) created on first run. It is the device's identity: never log or share it.</summary>
   public string? PrivateKey { get; init; }
 

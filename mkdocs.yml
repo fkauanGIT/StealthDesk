@@ -87,5 +87,6 @@ nav:
       - Permissions: explanation/permissions.md
       - How agents are trusted: explanation/agent-trust.md
       - Signing the agent's builds: explanation/agent-signing.md
+      - Agents updating themselves: explanation/agent-updates.md
       - Security model: explanation/security.md
   - Project status: project-status.md

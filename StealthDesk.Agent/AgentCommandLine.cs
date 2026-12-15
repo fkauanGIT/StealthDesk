@@ -204,6 +204,14 @@ internal static class AgentCommandLine
     }
 
     builder.Services.AddWindowsService(options => options.ServiceName = Installation(startup.InstanceName).ServiceName);
+
+    // Only the installed service in a release build updates itself; a console run or a debug build must never replace
+    // itself from the server.
+    if (!AgentBuild.IsDebug && Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+    {
+      builder.Services.AddWindowsSelfUpdate();
+    }
+
     return builder.Build();
   }
 

@@ -1,10 +1,10 @@
 # Signing the agent's builds
 
-Releases sign the agent, and the server serves the signature at `/downloads/agent/windows/signature`. Nothing checks
-it on a machine yet: that comes with [automatic updates](https://github.com/fkauanGIT/StealthDesk/issues/367).
+Releases sign the agent, and the server serves the signature at `/downloads/agent/windows/signature`. An agent checks
+it before it [updates itself](agent-updates.md).
 
-An agent runs with full control of its machine. Before it can [update itself](https://github.com/fkauanGIT/StealthDesk/issues/367),
-it needs a way to tell a build made by whoever publishes StealthDesk from any other file a server hands it.
+An agent runs with full control of its machine. Before it can update itself, it needs a way to tell a build made by
+whoever publishes StealthDesk from any other file a server hands it.
 
 ## Why a hash isn't enough
 
