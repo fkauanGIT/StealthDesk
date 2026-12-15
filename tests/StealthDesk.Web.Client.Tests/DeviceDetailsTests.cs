@@ -227,6 +227,58 @@ public class DeviceDetailsTests : BunitContext
   }
 
   [Fact]
+  public void AFailedUpdate_IsShown_WithTheTryAgainButton_WhenAllowed()
+  {
+    var device = Detailed() with
+    {
+      FailedUpdate = new UpdateFailure { Version = "1.6.0", Reason = "The build wasn't signed by a trusted key.", At = DateTimeOffset.UtcNow },
+    };
+    _api.RespondWith(device);
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, ManageUpdates: true));
+
+    var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
+
+    page.WaitForAssertion(() => Assert.Contains("couldn't update to 1.6.0", page.Markup));
+    Assert.Contains("The build wasn't signed by a trusted key.", page.Markup);
+    Assert.Contains(page.FindAll("button"), x => x.TextContent.Trim() == "Try again");
+  }
+
+  [Fact]
+  public void AFailedUpdate_IsShown_ButWithoutTheButton_WhenNotAllowed()
+  {
+    var device = Detailed() with
+    {
+      FailedUpdate = new UpdateFailure { Version = "1.6.0", Reason = "x", At = DateTimeOffset.UtcNow },
+    };
+    _api.RespondWith(device);
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, ManageUpdates: false));
+
+    var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
+
+    page.WaitForAssertion(() => Assert.Contains("couldn't update to 1.6.0", page.Markup));
+    Assert.DoesNotContain(page.FindAll("button"), x => x.TextContent.Trim() == "Try again");
+  }
+
+  [Fact]
+  public void TryingAgain_PostsToTheRetryRoute()
+  {
+    var device = Detailed() with
+    {
+      FailedUpdate = new UpdateFailure { Version = "1.6.0", Reason = "x", At = DateTimeOffset.UtcNow },
+    };
+    _api.RespondWith(device);
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, ManageUpdates: true));
+    var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
+    page.WaitForAssertion(() => Assert.Contains(page.FindAll("button"), x => x.TextContent.Trim() == "Try again"));
+
+    _api.Respond(HttpStatusCode.OK);
+    Button(page, "Try again").Click();
+
+    page.WaitForAssertion(() => Assert.Equal($"POST /api/v1/devices/{device.Id}/update/retry", _api.Requests[1]));
+    Assert.Contains("Asked the agent to try the update again", page.Markup);
+  }
+
+  [Fact]
   public void CancelingThePowerDialog_SendsNothing()
   {
     var device = Detailed();

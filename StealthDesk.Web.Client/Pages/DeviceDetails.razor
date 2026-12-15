@@ -167,6 +167,35 @@ else
         <SdAlert Tone="Tone.Info">Wake packet sent. It can take a minute for the device to come online.</SdAlert>
     }
 
+    @if (device.FailedUpdate is { } failed)
+    {
+        <SdAlert Tone="Tone.Warning">
+            <div class="sd-push">
+                <div>
+                    <strong>The agent couldn't update to @failed.Version.</strong>
+                    <div>@failed.Reason</div>
+                    <div class="sd-muted">@DeviceFormat.LastSeen(failed.At)</div>
+                </div>
+                @if (canManageUpdates)
+                {
+                    <SdButton Variant="ButtonVariant.Secondary" Icon="IconName.Refresh" Disabled="sendingRetry" OnClick="RetryUpdateAsync">
+                        @(sendingRetry ? "Asking..." : "Try again")
+                    </SdButton>
+                }
+            </div>
+        </SdAlert>
+    }
+
+    @if (retryError is not null)
+    {
+        <SdAlert>@retryError</SdAlert>
+    }
+
+    @if (retrySent)
+    {
+        <SdAlert Tone="Tone.Info">Asked the agent to try the update again.</SdAlert>
+    }
+
     <SdDialog Open="pendingPower is not null" Title="@(pendingPower == PowerAction.Restart ? "Restart device" : "Shut down device")" OnClose="() => pendingPower = null">
         <ChildContent>
             <p class="sd-muted">Are you sure you want to @(pendingPower == PowerAction.Restart ? "restart" : "shut down") @device.Name?</p>
@@ -215,7 +244,13 @@ else
         <SdCard Title="System">
             <dl class="sd-details">
                 <dt>Agent version</dt>
-                <dd>@DeviceFormat.OrMissing(device.AgentVersion)</dd>
+                <dd>
+                    @DeviceFormat.OrMissing(device.AgentVersion)
+                    @if (device.IsOutdated)
+                    {
+                        <SdStatus Tone="Tone.Warning" Text="Outdated" />
+                    }
+                </dd>
                 <dt>Architecture</dt>
                 <dd>@DeviceFormat.Architecture(device.OsArchitecture)</dd>
                 <dt>Logged-on users</dt>
@@ -290,6 +325,7 @@ else
     private bool canManagePower;
     private bool canSendWake;
     private bool canReadLogs;
+    private bool canManageUpdates;
     private bool actionsChecked;
     private bool canAssignGroups;
     private bool choosingGroups;
@@ -302,6 +338,9 @@ else
     private bool sendingWake;
     private bool wakeSent;
     private string? wakeError;
+    private bool sendingRetry;
+    private bool retrySent;
+    private string? retryError;
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationState { get; set; }
@@ -339,6 +378,7 @@ else
         canManagePower = false;
         canSendWake = false;
         canReadLogs = false;
+        canManageUpdates = false;
         await CheckActionsAsync();
 
         var user = AuthenticationState is null ? null : (await AuthenticationState).User;
@@ -436,6 +476,7 @@ else
         canManagePower = actions is { Accepted: true, Value.ManagePower: true };
         canSendWake = actions is { Accepted: true, Value.SendWake: true };
         canReadLogs = actions is { Accepted: true, Value.ReadLogs: true };
+        canManageUpdates = actions is { Accepted: true, Value.ManageUpdates: true };
     }
 
     private void RequestPower(PowerAction action)
@@ -474,6 +515,36 @@ else
         finally
         {
             sendingPower = false;
+        }
+    }
+
+    private async Task RetryUpdateAsync()
+    {
+        retryError = null;
+        retrySent = false;
+        sendingRetry = true;
+        StateHasChanged();
+        try
+        {
+            using var response = await Http.PostAsync(Routes.DeviceUpdateRetry(Id), content: null);
+            if (response.IsSuccessStatusCode)
+            {
+                retrySent = true;
+            }
+            else
+            {
+                retryError = response.StatusCode == HttpStatusCode.NotFound
+                    ? "The device went offline, or you may not manage its updates."
+                    : "Could not ask the agent to update. Check that the device is online.";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            retryError = "Could not ask the agent to update. Check that the device is online.";
+        }
+        finally
+        {
+            sendingRetry = false;
         }
     }
 
