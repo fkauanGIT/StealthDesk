@@ -78,6 +78,8 @@ public class StealthDeskDb(DbContextOptions<StealthDeskDb> options, ITenantScope
       device.Property(x => x.PublicIpV4).HasMaxLength(DeviceRecord.IpV4Max);
       device.Property(x => x.PublicIpV6).HasMaxLength(DeviceRecord.IpV6Max);
       device.Property(x => x.PublicKey).HasMaxLength(DeviceRecord.PublicKeyMax);
+      device.Property(x => x.FailedUpdateVersion).HasMaxLength(DeviceRecord.AgentVersionMax);
+      device.Property(x => x.FailedUpdateReason).HasMaxLength(DeviceRecord.UpdateFailureReasonMax);
       device.Property(x => x.Platform).HasConversion<string>().HasMaxLength(20);
       device.Property(x => x.OsArchitecture).HasConversion<string>().HasMaxLength(20);
       device.OwnsMany(x => x.Disks, disks => disks.ToJson());

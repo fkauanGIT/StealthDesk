@@ -121,6 +121,44 @@ public sealed class AgentUpdaterTests : IDisposable
     Assert.Equal(AgentUpdater.MaxAttempts + 1, server.DownloadRequests);
   }
 
+  [Fact]
+  public async Task RecordsTheFailureSoItCanBeReported()
+  {
+    // Signed by a key the agent doesn't trust: the attempt fails at verification.
+    var (signature, _) = Sign(Build, "1.6.0");
+    var (_, otherTrusted) = Sign(Build, "1.6.0");
+    var server = new FakeServer(Build, signature);
+
+    await Updater(server, new RecordingInstaller(), otherTrusted, installed: "1.5.0").CheckOnceAsync(Cancel);
+
+    var failure = new UpdateStateStore(_folder.Paths).Read().Failure;
+    Assert.NotNull(failure);
+    Assert.Equal("1.6.0", failure.Version);
+    Assert.NotEmpty(failure.Reason);
+  }
+
+  [Fact]
+  public async Task ARetryTriesAgainEvenAfterTheLimit()
+  {
+    // A build that never verifies, so the three scheduled attempts all fail and the agent gives up on 1.6.0.
+    var (signature, _) = Sign(Build, "1.6.0");
+    var (_, otherTrusted) = Sign(Build, "1.6.0");
+    var server = new FakeServer(Build, signature);
+    var updater = Updater(server, new RecordingInstaller(), otherTrusted, installed: "1.5.0");
+
+    for (var i = 0; i < AgentUpdater.MaxAttempts + 2; i++)
+    {
+      await updater.CheckOnceAsync(Cancel);
+    }
+
+    Assert.Equal(AgentUpdater.MaxAttempts, server.DownloadRequests);
+
+    // The server asks it to try again: it attempts once more past the limit.
+    await updater.RetryNowAsync(Cancel);
+
+    Assert.Equal(AgentUpdater.MaxAttempts + 1, server.DownloadRequests);
+  }
+
   private AgentUpdater Updater(FakeServer server, ISelfInstaller installer, IReadOnlyList<string> trusted, string installed, bool automaticUpdates = true)
   {
     var settings = new SettingsStore(Options.Create(new AgentSettings { ServerUrl = Server, AutomaticUpdates = automaticUpdates }), _folder.Paths);
@@ -129,8 +167,10 @@ public sealed class AgentUpdaterTests : IDisposable
       settings,
       _folder.Paths,
       installer,
+      new UpdateStateStore(_folder.Paths),
       new InstalledAgentVersion(AgentUpdater.NormalizeVersion(installed)),
       trusted,
+      TimeProvider.System,
       NullLogger<AgentUpdater>.Instance);
   }
 

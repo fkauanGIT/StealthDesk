@@ -5,47 +5,52 @@ using Microsoft.Extensions.Logging;
 using StealthDesk.Agent.Core.Settings;
 using StealthDesk.Contracts;
 using StealthDesk.Contracts.Agents;
+using StealthDesk.Contracts.Devices;
 
 namespace StealthDesk.Agent.Core.Updates;
 
 /// <summary>
 /// Checks the server for a newer signed agent build and, when there is one, downloads it, verifies its signature, and
 /// hands it to the platform installer. A build is installed only when its version is higher than this agent's and one
-/// of the trusted keys signed exactly that zip as exactly that version, over HTTPS. After
-/// <see cref="MaxAttempts"/> tries at the same version it stops until the server offers a different one.
+/// of the trusted keys signed exactly that zip as exactly that version, over HTTPS. After <see cref="MaxAttempts"/>
+/// tries at the same version it stops until the server offers a different one, or until the server asks it to retry.
+/// Each failed attempt is recorded so the heartbeat can report it.
 /// </summary>
 public sealed class AgentUpdater(
   HttpClient http,
   ISettingsStore settings,
   IAgentPaths paths,
   ISelfInstaller installer,
+  UpdateStateStore state,
   InstalledAgentVersion installed,
   IReadOnlyList<string> trustedKeys,
-  ILogger<AgentUpdater> logger)
+  TimeProvider clock,
+  ILogger<AgentUpdater> logger) : ISelfUpdater
 {
   public const int MaxAttempts = 3;
 
-  private string UpdateFolder => Path.Combine(paths.InstanceFolder, "update");
-  private string AttemptsFile => Path.Combine(UpdateFolder, "attempts.json");
+  public Task<bool> RetryNowAsync(CancellationToken cancellationToken) => CheckOnceAsync(cancellationToken, force: true);
 
-  public async Task CheckOnceAsync(CancellationToken cancellationToken)
+  /// <param name="force">Attempt even if this version already reached the limit, as when the server asks for a retry.</param>
+  /// <returns>True when an update was started (this agent is being replaced).</returns>
+  public async Task<bool> CheckOnceAsync(CancellationToken cancellationToken, bool force = false)
   {
     var current = settings.Current;
-    if (!current.AutomaticUpdates)
+    if (!current.AutomaticUpdates && !force)
     {
       logger.LogDebug("Automatic updates are off (Agent:AutomaticUpdates); not checking.");
-      return;
+      return false;
     }
 
     if (current.ServerUrl is not { } server)
     {
-      return;
+      return false;
     }
 
     if (!server.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
     {
       logger.LogWarning("The server address {Server} isn't HTTPS; not updating over it.", server);
-      return;
+      return false;
     }
 
     logger.LogInformation("Checking {Server} for a newer agent build; this agent is {Installed}.", server, installed.Value);
@@ -54,35 +59,43 @@ public sealed class AgentUpdater(
     if (signature is null)
     {
       logger.LogDebug("The server has no signed build to offer.");
-      return;
+      return false;
     }
 
     var offered = NormalizeVersion(signature.Version);
     if (offered <= installed.Value)
     {
       logger.LogDebug("The server's build {Offered} isn't newer; nothing to do.", offered);
-      return;
+      return false;
     }
 
-    var attempts = LoadAttempts();
-    var soFar = string.Equals(attempts.Version, signature.Version, StringComparison.Ordinal) ? attempts.Count : 0;
-    if (soFar >= MaxAttempts)
+    var attempts = state.Read();
+    var soFar = string.Equals(attempts.AttemptVersion, signature.Version, StringComparison.Ordinal) ? attempts.AttemptCount : 0;
+    if (!force && soFar >= MaxAttempts)
     {
+      // A build that got this far every time without the agent coming back up (an install the server rejected) leaves
+      // no download or verify failure to report, so make sure the exhausted version is recorded anyway.
+      if (attempts.Failure is null || !string.Equals(attempts.Failure.Version, signature.Version, StringComparison.Ordinal))
+      {
+        state.Write(attempts with { Failure = Failure(signature.Version, $"The update didn't complete after {MaxAttempts} attempts.") });
+      }
+
       logger.LogWarning("Version {Version} failed {Count} times already; waiting for the server to offer another.", signature.Version, soFar);
-      return;
+      return false;
     }
 
     logger.LogInformation("The server offers {Offered}; this agent is {Installed}. Updating.", offered, installed.Value);
 
-    // Count the attempt before trying it, so a build that never installs — one that won't verify, or a download that
-    // keeps failing — can't be retried forever.
-    SaveAttempts(new UpdateAttempts(signature.Version, soFar + 1));
+    // Count the attempt before trying it, so a build that never installs can't be retried without end.
+    state.Write(attempts with { AttemptVersion = signature.Version, AttemptCount = soFar + 1 });
 
-    Directory.CreateDirectory(UpdateFolder);
-    var zipPath = Path.Combine(UpdateFolder, AgentDownloadCatalogFileName);
+    var folder = Path.Combine(paths.InstanceFolder, "update");
+    Directory.CreateDirectory(folder);
+    var zipPath = Path.Combine(folder, AgentZipFileName);
     if (!await DownloadAsync(server, zipPath, cancellationToken))
     {
-      return;
+      RecordFailure(signature.Version, "The build couldn't be downloaded from the server.");
+      return false;
     }
 
     await using (var zip = File.OpenRead(zipPath))
@@ -90,13 +103,21 @@ public sealed class AgentUpdater(
       if (!ReleaseSignature.Verify(zip, signature, trustedKeys))
       {
         logger.LogError("The build the server offered as {Version} isn't signed by a trusted key; not installing it.", signature.Version);
-        return;
+        RecordFailure(signature.Version, "The build wasn't signed by a trusted key.");
+        return false;
       }
     }
 
     logger.LogInformation("Verified {Version}; installing.", signature.Version);
     await installer.InstallAsync(zipPath, cancellationToken);
+    return true;
   }
+
+  private void RecordFailure(string version, string reason) =>
+    state.Write(state.Read() with { Failure = Failure(version, reason) });
+
+  private UpdateFailure Failure(string version, string reason) =>
+    new() { Version = version, Reason = reason, At = clock.GetUtcNow() };
 
   private async Task<AgentSignature?> GetSignatureAsync(Uri server, CancellationToken cancellationToken)
   {
@@ -137,45 +158,11 @@ public sealed class AgentUpdater(
     }
   }
 
-  private UpdateAttempts LoadAttempts()
-  {
-    try
-    {
-      return File.Exists(AttemptsFile)
-        ? JsonSerializer.Deserialize<UpdateAttempts>(File.ReadAllText(AttemptsFile)) ?? UpdateAttempts.None
-        : UpdateAttempts.None;
-    }
-    catch (Exception ex) when (ex is IOException or JsonException)
-    {
-      return UpdateAttempts.None;
-    }
-  }
-
-  private void SaveAttempts(UpdateAttempts attempts)
-  {
-    try
-    {
-      Directory.CreateDirectory(UpdateFolder);
-      File.WriteAllText(AttemptsFile, JsonSerializer.Serialize(attempts));
-    }
-    catch (IOException ex)
-    {
-      logger.LogWarning(ex, "Couldn't record the update attempt.");
-    }
-  }
-
   /// <summary>A version with its build filled in and no revision, so "1.5.0" and "1.5.0.0" compare equal.</summary>
   public static Version NormalizeVersion(string? version) =>
     Version.TryParse(version, out var parsed)
       ? new Version(parsed.Major, parsed.Minor, parsed.Build < 0 ? 0 : parsed.Build)
       : new Version(0, 0, 0);
 
-  internal static readonly string AgentDownloadCatalogFileName = $"{StealthDesk.Branding.Brand.AgentName}.zip";
-
-  /// <param name="Version">The version last attempted.</param>
-  /// <param name="Count">How many times it has been attempted.</param>
-  private sealed record UpdateAttempts(string? Version, int Count)
-  {
-    public static readonly UpdateAttempts None = new(null, 0);
-  }
+  internal static readonly string AgentZipFileName = $"{StealthDesk.Branding.Brand.AgentName}.zip";
 }

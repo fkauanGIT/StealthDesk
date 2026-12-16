@@ -12,6 +12,7 @@ public class DeviceRecord
   public const int IpV4Max = 15;
   public const int IpV6Max = 45;
   public const int PublicKeyMax = 64;
+  public const int UpdateFailureReasonMax = 300;
 
   public Guid Id { get; set; }
   public Guid TenantId { get; set; }
@@ -51,4 +52,10 @@ public class DeviceRecord
   public string ConnectionId { get; set; } = string.Empty;
   public bool IsOnline { get; set; }
   public DateTimeOffset LastSeen { get; set; }
+
+  // The agent's last failed self-update, kept until the device runs that version or a newer one. All three are set
+  // together or all null.
+  public string? FailedUpdateVersion { get; set; }
+  public string? FailedUpdateReason { get; set; }
+  public DateTimeOffset? FailedUpdateAt { get; set; }
 }

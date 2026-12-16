@@ -402,6 +402,11 @@ public class PermissionMatrixTests
     {
       Refusal = Refusal.NotFound,
     },
+    new(HttpMethod.Post, "/api/v1/devices/{id:guid}/update/retry", PermissionNames.DeviceUpdateManage,
+      (w, _) => Task.FromResult(new Call(HttpMethod.Post, Routes.DeviceUpdateRetry(w.Device))))
+    {
+      Refusal = Refusal.NotFound,
+    },
     new(HttpMethod.Post, "/api/v1/devices/{id:guid}/wake", PermissionNames.DeviceWakeSend,
       async (w, _) => new Call(HttpMethod.Post, Routes.DeviceWake(await w.WakeTargetAsync())))
     {
@@ -803,6 +808,9 @@ public class PermissionMatrixTests
       Task.FromResult(GatewayReply.Accept(true));
 
     public override Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
+      Task.FromResult(GatewayReply.Accept(true));
+
+    public override Task<GatewayReply<bool>> RetryUpdate(CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Accept(true));
 
     public override Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>

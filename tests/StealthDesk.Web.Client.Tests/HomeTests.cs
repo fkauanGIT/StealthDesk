@@ -184,6 +184,47 @@ public class HomeTests : BunitContext
   }
 
   [Fact]
+  public void AFailedUpdate_IsFlaggedInTheList()
+  {
+    var failed = SampleDevices.Sample("PC") with
+    {
+      FailedUpdate = new UpdateFailure { Version = "1.6.0", Reason = "The build wasn't signed by a trusted key.", At = DateTimeOffset.UtcNow },
+    };
+    _api.RespondWith(new[] { failed });
+
+    var page = Render<Home>();
+
+    page.WaitForAssertion(() => Assert.Contains("Update failed", page.Find("tbody").TextContent));
+  }
+
+  [Fact]
+  public void AnOutdatedAgent_IsFlaggedInTheList()
+  {
+    _api.RespondWith(new[] { SampleDevices.Sample("PC") with { IsOutdated = true } });
+
+    var page = Render<Home>();
+
+    page.WaitForAssertion(() => Assert.Contains("Outdated", page.Find("tbody").TextContent));
+  }
+
+  [Fact]
+  public void NeedsUpdateFilter_ShowsOnlyDevicesToLookAt()
+  {
+    var failed = SampleDevices.Sample("FAILED") with
+    {
+      FailedUpdate = new UpdateFailure { Version = "1.6.0", Reason = "x", At = DateTimeOffset.UtcNow },
+    };
+    _api.RespondWith(new[] { SampleDevices.Sample("HEALTHY"), failed, SampleDevices.Sample("OLD") with { IsOutdated = true } });
+    var page = Render<Home>();
+    page.WaitForAssertion(() => Assert.Equal(3, page.FindAll("tbody tr").Count));
+
+    page.FindAll(".sd-segmented button").Single(x => x.TextContent == "Needs update").Click();
+
+    Assert.Equal(2, page.FindAll("tbody tr").Count);
+    Assert.DoesNotContain("HEALTHY", page.Find("tbody").TextContent);
+  }
+
+  [Fact]
   public void ServerError_ShowsAnErrorInsteadOfLoadingForever()
   {
     _api.Respond(HttpStatusCode.NotFound);

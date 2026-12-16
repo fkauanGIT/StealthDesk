@@ -53,6 +53,21 @@ internal sealed class FakeChannel : IRealtimeChannel<IAgentGateway>, IAgentGatew
     return Task.FromResult(Answer(envelope.Payload));
   }
 
+  public List<SignedEnvelope<UpdateFailureReport>> UpdateFailures { get; } = [];
+
+  /// <summary>What the server answers a <see cref="SubmitUpdateFailure"/> call with; accepts by default.</summary>
+  public Func<UpdateFailureReport, GatewayReply<bool>> UpdateFailureAnswer { get; set; } = _ => GatewayReply.Accept(true);
+
+  public Task<GatewayReply<bool>> SubmitUpdateFailure(SignedEnvelope<UpdateFailureReport> envelope)
+  {
+    lock (UpdateFailures)
+    {
+      UpdateFailures.Add(envelope);
+    }
+
+    return Task.FromResult(UpdateFailureAnswer(envelope.Payload));
+  }
+
   public List<TerminalOutput> TerminalOutput { get; } = [];
 
   public Task SendTerminalOutput(TerminalOutput output)

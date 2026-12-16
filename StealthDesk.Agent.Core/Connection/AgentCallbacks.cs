@@ -26,10 +26,18 @@ public sealed class AgentCallbacks(
   IWakeSender wake,
   ILogFiles logs,
   IRealtimeChannel<IAgentGateway> channel,
+  Updates.ISelfUpdater selfUpdater,
   ILogger<AgentCallbacks> logger) : IAgentCallbacks
 {
   public Task<GatewayReply<string>> GetAgentVersion(CancellationToken cancellationToken) =>
     Task.FromResult(GatewayReply.Accept(PortableInventory.AgentVersion));
+
+  public async Task<GatewayReply<bool>> RetryUpdate(CancellationToken cancellationToken)
+  {
+    // If an update starts, the installed service is replaced and never actually returns this answer.
+    var started = await selfUpdater.RetryNowAsync(cancellationToken);
+    return GatewayReply.Accept(started);
+  }
 
   public async Task<GatewayReply<Guid>> OpenTerminal(Guid terminalId, CancellationToken cancellationToken) =>
     Reply(await terminals.OpenAsync(terminalId, cancellationToken));

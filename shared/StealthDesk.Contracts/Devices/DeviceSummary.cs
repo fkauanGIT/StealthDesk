@@ -35,6 +35,12 @@ public sealed record DeviceSummary
   public bool IsOnline { get; init; }
   public DateTimeOffset LastSeen { get; init; }
 
+  /// <summary>The agent's last failed self-update, shown until the device runs that version or a newer one.</summary>
+  public UpdateFailure? FailedUpdate { get; init; }
+
+  /// <summary>Whether the agent is older than the build this server hands out.</summary>
+  public bool IsOutdated { get; init; }
+
   /// <summary>The device groups it is in.</summary>
   public IReadOnlyList<Guid> GroupIds { get; init; } = [];
 }

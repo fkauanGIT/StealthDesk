@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using StealthDesk.Contracts.Devices;
 using StealthDesk.Server.Tests.Infrastructure;
 using StealthDesk.Web.Server.Accounts;
 using StealthDesk.Web.Server.Devices;
@@ -117,6 +118,46 @@ public class DeviceRegistryTests
     var device = await server.WithDbAsync(x => x.Devices.SingleAsync());
     Assert.Equal("new", device.ConnectionId);
     Assert.True(device.IsOnline);
+  }
+
+  [Fact]
+  public async Task SaveUpdateFailure_StoresIt_AndAHeartbeatThatCaughtUpClearsIt()
+  {
+    using var server = await ServerHost.OnPostgresAsync();
+    var tenantId = await DefaultTenant(server);
+    var report = TestAgent.Report(Guid.NewGuid()) with { TenantId = tenantId };
+    await Save(server, report, allowNew: true);
+
+    var at = DateTimeOffset.UtcNow.AddMinutes(-10);
+    await Registry(server, registry => registry.SaveUpdateFailureAsync(
+      report.DeviceId,
+      new UpdateFailure { Version = "1.6.0", Reason = "The build couldn't be downloaded.", At = at }));
+
+    var stored = await server.WithDbAsync(db => db.Devices.SingleAsync());
+    Assert.Equal("1.6.0", stored.FailedUpdateVersion);
+    Assert.Equal("The build couldn't be downloaded.", stored.FailedUpdateReason);
+
+    // The agent updated and now reports it runs that version: the next heartbeat clears the failure.
+    await Save(server, report with { AgentVersion = "1.6.0" }, allowNew: false);
+
+    var cleared = await server.WithDbAsync(db => db.Devices.SingleAsync());
+    Assert.Null(cleared.FailedUpdateVersion);
+    Assert.Null(cleared.FailedUpdateReason);
+    Assert.Null(cleared.FailedUpdateAt);
+  }
+
+  [Fact]
+  public async Task SaveUpdateFailure_IgnoresAVersionTheDeviceAlreadyRuns()
+  {
+    using var server = await ServerHost.OnPostgresAsync();
+    var report = TestAgent.Report(Guid.NewGuid()) with { TenantId = await DefaultTenant(server), AgentVersion = "1.6.0" };
+    await Save(server, report, allowNew: true);
+
+    await Registry(server, registry => registry.SaveUpdateFailureAsync(
+      report.DeviceId,
+      new UpdateFailure { Version = "1.6.0", Reason = "stale", At = DateTimeOffset.UtcNow }));
+
+    Assert.Null(await server.WithDbAsync(db => db.Devices.Select(x => x.FailedUpdateVersion).SingleAsync()));
   }
 
   private static Task<Guid> DefaultTenant(ServerHost server) =>

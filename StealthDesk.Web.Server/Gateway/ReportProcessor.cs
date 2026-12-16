@@ -94,6 +94,39 @@ public sealed class ReportProcessor(
     return await SaveAsync(report with { DeviceId = deviceId, TenantId = key.TenantId }, connection, envelope.SignerKey, allowNew: true, cancellationToken, placeIn, key.Id);
   }
 
+  /// <summary>
+  /// Verifies a signed update-failure message against the device's known key and stores it. A separate call from the
+  /// heartbeat so the report's shape never changes; an unknown device or a bad signature is refused.
+  /// </summary>
+  public async Task<GatewayReply<bool>> ProcessUpdateFailureAsync(
+    SignedEnvelope<UpdateFailureReport> envelope,
+    CancellationToken cancellationToken = default)
+  {
+    var payload = envelope.Payload;
+    var known = payload.DeviceId == Guid.Empty ? null : await registry.FindAsync(payload.DeviceId, cancellationToken);
+    if (known is null || !signer.HasValidSignature(envelope, known.PublicKey))
+    {
+      logger.LogWarning(
+        "Refused an update failure for device {DeviceId}: {Reason}.",
+        payload.DeviceId,
+        known is null ? "unknown device" : "signature verification failed");
+      return GatewayReply.Refuse<bool>(known is null ? "Unknown device." : "Signature verification failed.");
+    }
+
+    if (options.Value.ClockTolerance is { } tolerance && !signer.IsRecent(envelope, tolerance))
+    {
+      return GatewayReply.Refuse<bool>("Timestamp expired.");
+    }
+
+    var device = await registry.SaveUpdateFailureAsync(payload.DeviceId, payload.Failure, cancellationToken);
+    if (device is not null)
+    {
+      await notifier.DeviceChangedAsync(device);
+    }
+
+    return GatewayReply.Accept(true);
+  }
+
   private bool IsRecent(SignedEnvelope<DeviceReport> envelope) =>
     options.Value.ClockTolerance is not { } tolerance || signer.IsRecent(envelope, tolerance);
 

@@ -78,6 +78,9 @@ public static class AgentHostSetup
 
     services.AddSingleton(TimeProvider.System);
     services.AddSingleton<ISettingsStore, SettingsStore>();
+    services.AddSingleton<Updates.UpdateStateStore>();
+    // Replaced by the real updater on a platform that updates itself (the installed Windows service).
+    services.AddSingleton<Updates.ISelfUpdater, Updates.NoSelfUpdater>();
     services.AddSingleton<IMessageSigner, MessageSigner>();
     services.AddRealtimeChannel<IAgentGateway, IAgentCallbacks, AgentCallbacks>();
     services.AddSingleton<ITerminalOutputSink, GatewayTerminalSink>();

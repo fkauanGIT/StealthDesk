@@ -155,6 +155,9 @@ public sealed class UiAgent : IAsyncDisposable
     public Task<GatewayReply<string>> GetAgentVersion(CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Refuse<string>(NoAnswers));
 
+    public Task<GatewayReply<bool>> RetryUpdate(CancellationToken cancellationToken) =>
+      Task.FromResult(GatewayReply.Refuse<bool>(NoAnswers));
+
     public Task<GatewayReply<Guid>> OpenTerminal(Guid terminalId, CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Refuse<Guid>(NoAnswers));
 

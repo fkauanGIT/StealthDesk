@@ -13,6 +13,13 @@ public interface IAgentGateway
   Task<GatewayReply<ReportReceipt>> SubmitReport(SignedEnvelope<DeviceReport> envelope);
 
   /// <summary>
+  /// Records the agent's last failed self-update, signed on its own so the heartbeat report stays unchanged. The
+  /// server verifies it against the device's known key and keeps it until the device runs that version or a newer one.
+  /// Answered true once stored.
+  /// </summary>
+  Task<GatewayReply<bool>> SubmitUpdateFailure(SignedEnvelope<UpdateFailureReport> envelope);
+
+  /// <summary>
   /// Output of a terminal session, for the browser that opened it. The server delivers it only to that browser, and
   /// only when the session was opened on this agent's device; anything else is dropped.
   /// </summary>
@@ -47,6 +54,13 @@ public interface IAgentCallbacks
 {
   /// <summary>The version of the agent answering: a harmless call that proves the server can reach it.</summary>
   Task<GatewayReply<string>> GetAgentVersion(CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Has the agent check its server for a newer build and install it now, even if it had stopped retrying this
+  /// version. Answered true when the agent updates itself, so the installed service never answers (it is replaced);
+  /// false when there was nothing newer to install or this agent doesn't update itself.
+  /// </summary>
+  Task<GatewayReply<bool>> RetryUpdate(CancellationToken cancellationToken);
 
   /// <summary>
   /// Starts a terminal session with this id, which sends its banner and first prompt through

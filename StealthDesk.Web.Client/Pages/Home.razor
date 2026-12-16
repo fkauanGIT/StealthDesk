@@ -115,7 +115,17 @@ else
                                     <span class="sd-cell-sub">@device.OsDescription</span>
                                 </div>
                             </td>
-                            <td><DeviceStatus IsOnline="device.IsOnline" /></td>
+                            <td>
+                                <DeviceStatus IsOnline="device.IsOnline" />
+                                @if (device.FailedUpdate is not null)
+                                {
+                                    <SdStatus Tone="Tone.Warning" Text="Update failed" />
+                                }
+                                else if (device.IsOutdated)
+                                {
+                                    <SdStatus Tone="Tone.Warning" Text="Outdated" />
+                                }
+                            </td>
                             <td style="min-width: 110px">
                                 @if (device.IsOnline)
                                 {
@@ -157,7 +167,7 @@ else
     private static readonly string PermissionsPolicy = PermissionPolicies.For(PermissionNames.TenantPermissionsRead);
 
     private static readonly IReadOnlyList<(StatusFilter, string)> Filters =
-        [(StatusFilter.All, "All"), (StatusFilter.Online, "Online"), (StatusFilter.Offline, "Offline")];
+        [(StatusFilter.All, "All"), (StatusFilter.Online, "Online"), (StatusFilter.Offline, "Offline"), (StatusFilter.NeedsUpdate, "Needs update")];
 
     private string search = string.Empty;
     private string? groupFilter = string.Empty;
@@ -175,7 +185,11 @@ else
         All,
         Online,
         Offline,
+        NeedsUpdate,
     }
+
+    // A device needs a look when its last update failed or its agent is behind the server's build.
+    private static bool NeedsUpdate(DeviceSummary device) => device.FailedUpdate is not null || device.IsOutdated;
 
     protected override async Task OnInitializedAsync()
     {
@@ -215,10 +229,18 @@ else
     {
         var term = search.Trim();
         return devices.Where(x =>
-            (filter == StatusFilter.All || x.IsOnline == (filter == StatusFilter.Online))
+            MatchesStatus(x)
             && (!Guid.TryParse(groupFilter, out var group) || x.GroupIds.Contains(group))
             && (term.Length == 0 || Matches(x, term)));
     }
+
+    private bool MatchesStatus(DeviceSummary device) => filter switch
+    {
+        StatusFilter.Online => device.IsOnline,
+        StatusFilter.Offline => !device.IsOnline,
+        StatusFilter.NeedsUpdate => NeedsUpdate(device),
+        _ => true,
+    };
 
     private static bool Matches(DeviceSummary device, string term) =>
         new[] { device.Name, device.Alias, device.DnsName, device.OsDescription, device.LocalIpV4, device.LocalIpV6, device.PublicIpV4 }

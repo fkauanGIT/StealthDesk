@@ -33,6 +33,7 @@ public sealed class HeartbeatService(
   IDeviceInventory inventory,
   ISettingsStore settings,
   IMessageSigner signer,
+  Updates.UpdateStateStore updateState,
   IOptions<HeartbeatOptions> options,
   TimeProvider clock,
   ILogger<HeartbeatService> logger) : BackgroundService, IHeartbeat
@@ -59,7 +60,8 @@ public sealed class HeartbeatService(
       }
 
       var identity = settings.Current;
-      var report = await inventory.CaptureAsync(cancellationToken) with
+      var captured = await inventory.CaptureAsync(cancellationToken);
+      var report = captured with
       {
         DeviceId = identity.DeviceId,
         TenantId = identity.TenantId,
@@ -87,6 +89,8 @@ public sealed class HeartbeatService(
       _firstAnswer.TrySetResult(null);
 
       logger.LogDebug("Heartbeat accepted.");
+
+      await ReportFailedUpdateAsync(receipt.DeviceId, captured.AgentVersion, privateKey);
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
@@ -97,6 +101,37 @@ public sealed class HeartbeatService(
       _sending.Release();
     }
   }
+
+  // The failure rides its own signed message, not the heartbeat report, so the report's shape never changes and older
+  // servers keep verifying it. A server that doesn't know the call yet just rejects it; that's fine.
+  private async Task ReportFailedUpdateAsync(Guid deviceId, string agentVersion, string privateKey)
+  {
+    if (FailedUpdateToReport(agentVersion) is not { } failure)
+    {
+      return;
+    }
+
+    try
+    {
+      var report = new Contracts.Devices.UpdateFailureReport(deviceId, failure);
+      var reply = await channel.Server.SubmitUpdateFailure(signer.Sign(report, privateKey));
+      if (!reply.Accepted)
+      {
+        logger.LogWarning("The server refused the update failure: {Reason}", reply.Error);
+      }
+    }
+    catch (Exception ex)
+    {
+      logger.LogDebug(ex, "Could not report the failed update; the server may not accept it yet.");
+    }
+  }
+
+  // Don't report a failure for a version the agent already runs: the update either succeeded or was overtaken.
+  private Contracts.Devices.UpdateFailure? FailedUpdateToReport(string agentVersion) =>
+    updateState.Read().Failure is { } failure
+      && Updates.AgentUpdater.NormalizeVersion(failure.Version) > Updates.AgentUpdater.NormalizeVersion(agentVersion)
+        ? failure
+        : null;
 
   public override void Dispose()
   {

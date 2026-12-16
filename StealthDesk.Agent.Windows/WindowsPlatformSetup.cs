@@ -73,9 +73,13 @@ public static class WindowsPlatformSetup
       provider.GetRequiredService<ISettingsStore>(),
       provider.GetRequiredService<IAgentPaths>(),
       provider.GetRequiredService<ISelfInstaller>(),
+      provider.GetRequiredService<UpdateStateStore>(),
       provider.GetRequiredService<InstalledAgentVersion>(),
       ReleaseSignature.TrustedKeys,
+      provider.GetRequiredService<TimeProvider>(),
       provider.GetRequiredService<ILogger<AgentUpdater>>()));
+    // The server's retry request runs through this same updater, past the attempt limit.
+    services.AddSingleton<ISelfUpdater>(provider => provider.GetRequiredService<AgentUpdater>());
     services.AddHostedService<SelfUpdateService>();
     return services;
   }
