@@ -17,6 +17,11 @@ device an id with the first accepted report. From then on every report is signed
 each signature, and refuses reports whose time is further from its own clock than `Gateway:ClockTolerance` allows, so
 an old report can't be replayed. Revoking the installer key doesn't affect a device that joined with it.
 
+The agent carries the exact bytes it signed alongside the report, and the server checks the signature against those
+and reads the report from them. So a field added to the report in a later version doesn't change what either side
+verifies: a server keeps accepting the reports of agents that haven't been updated yet, as the
+[upgrade guide](../guides/upgrading.md) promises.
+
 ## Taking back a device
 
 A reinstalled agent brings a new signing key. The server accepts it for a known device only with an installer key

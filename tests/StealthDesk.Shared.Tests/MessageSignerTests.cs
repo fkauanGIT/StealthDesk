@@ -51,14 +51,56 @@ public class MessageSignerTests
   }
 
   [Fact]
-  public void HasValidSignature_RejectsAChangedPayload()
+  public void HasValidSignature_RejectsChangedSignedBytes()
   {
     var keys = _signer.CreateKeys();
     var envelope = _signer.Sign(SampleReport(), keys.PrivateKey);
 
-    var tampered = envelope with { Payload = envelope.Payload with { MachineName = "SOMEONE-ELSE" } };
+    // The signed bytes are what the signature covers; flipping one breaks it.
+    var bytes = (byte[])envelope.SignedPayload!.Clone();
+    bytes[0] ^= 0xFF;
+    var tampered = envelope with { SignedPayload = bytes };
 
     Assert.False(_signer.HasValidSignature(tampered, keys.PublicKey));
+  }
+
+  [Fact]
+  public void TryReadSignedPayload_ReadsFromTheSignedBytes_NotTheTypedCopy()
+  {
+    var keys = _signer.CreateKeys();
+    var envelope = _signer.Sign(SampleReport(), keys.PrivateKey);
+
+    // Swap only the separately carried typed copy, leaving the signed bytes intact. The signature still checks out,
+    // and the payload we act on comes from the signed bytes, so the swap is ignored.
+    var swapped = envelope with { Payload = envelope.Payload with { MachineName = "SOMEONE-ELSE" } };
+
+    Assert.True(_signer.HasValidSignature(swapped, keys.PublicKey));
+    Assert.True(_signer.TryReadSignedPayload(swapped, out var read));
+    Assert.Equal("OFFICE-PC", read.MachineName);
+  }
+
+  [Fact]
+  public void HasValidSignature_AcceptsALegacyEnvelopeWithoutSignedBytes()
+  {
+    var keys = _signer.CreateKeys();
+
+    // An agent built before SignedPayload existed sends only the typed payload; it is checked by re-serializing it.
+    var legacy = _signer.Sign(SampleReport(), keys.PrivateKey) with { SignedPayload = null };
+
+    Assert.True(_signer.HasValidSignature(legacy, keys.PublicKey));
+    Assert.True(_signer.TryReadSignedPayload(legacy, out var read));
+    Assert.Equal("OFFICE-PC", read.MachineName);
+  }
+
+  [Fact]
+  public void TryReadSignedPayload_RejectsUndecodableSignedBytes()
+  {
+    var keys = _signer.CreateKeys();
+    var envelope = _signer.Sign(SampleReport(), keys.PrivateKey);
+
+    var garbled = envelope with { SignedPayload = [0xC1, 0xC1, 0xC1] };
+
+    Assert.False(_signer.TryReadSignedPayload(garbled, out _));
   }
 
   [Fact]
