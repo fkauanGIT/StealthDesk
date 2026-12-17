@@ -23,7 +23,14 @@ public sealed class ReportProcessor(
     ReportOrigin connection,
     CancellationToken cancellationToken = default)
   {
-    var report = envelope.Payload;
+    // Read the payload from the bytes the signature covers, not the separately carried copy, so what we act on is
+    // exactly what was signed. A known device is then found by the identity inside those bytes.
+    if (!signer.TryReadSignedPayload(envelope, out var report))
+    {
+      logger.LogWarning("Refused a report on a signed payload that couldn't be read.");
+      return GatewayReply.Refuse<ReportReceipt>("The report could not be read.");
+    }
+
     var known = report.DeviceId == Guid.Empty
       ? null
       : await registry.FindAsync(report.DeviceId, cancellationToken);
@@ -102,7 +109,12 @@ public sealed class ReportProcessor(
     SignedEnvelope<UpdateFailureReport> envelope,
     CancellationToken cancellationToken = default)
   {
-    var payload = envelope.Payload;
+    if (!signer.TryReadSignedPayload(envelope, out var payload))
+    {
+      logger.LogWarning("Refused an update failure on a signed payload that couldn't be read.");
+      return GatewayReply.Refuse<bool>("The update failure could not be read.");
+    }
+
     var known = payload.DeviceId == Guid.Empty ? null : await registry.FindAsync(payload.DeviceId, cancellationToken);
     if (known is null || !signer.HasValidSignature(envelope, known.PublicKey))
     {

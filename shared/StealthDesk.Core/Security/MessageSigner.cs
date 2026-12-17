@@ -21,6 +21,15 @@ public interface IMessageSigner
   /// <summary>True when the signature was made by the owner of <paramref name="publicKey"/>.</summary>
   bool HasValidSignature<T>(SignedEnvelope<T> envelope, string publicKey);
 
+  /// <summary>
+  /// The payload exactly as it was signed: decoded from <see cref="SignedEnvelope{T}.SignedPayload"/> when the
+  /// envelope carries it (so the value is the one the signature covers), otherwise the envelope's own
+  /// <see cref="SignedEnvelope{T}.Payload"/>, for a sender that predates the signed bytes. Returns false, with
+  /// <paramref name="payload"/> left at its default, when signed bytes are present but can't be decoded as
+  /// <typeparamref name="T"/>. Only trust the result after <see cref="HasValidSignature"/> has passed.
+  /// </summary>
+  bool TryReadSignedPayload<T>(SignedEnvelope<T> envelope, out T payload);
+
   /// <summary>True when the envelope was signed less than <paramref name="tolerance"/> away from now.</summary>
   bool IsRecent<T>(SignedEnvelope<T> envelope, TimeSpan tolerance);
 }
@@ -51,13 +60,14 @@ public sealed class MessageSigner(TimeProvider clock) : IMessageSigner
   {
     var signerKey = PublicKeyOf(privateKey);
     var signedAt = clock.GetUtcNow();
+    var payloadBytes = MessagePackSerializer.Serialize(payload);
 
     var signer = new Ed25519Signer();
     signer.Init(forSigning: true, new Ed25519PrivateKeyParameters(Convert.FromBase64String(privateKey)));
-    var content = SignedContent(payload, signedAt, signerKey);
+    var content = SignedContent(payloadBytes, signedAt, signerKey);
     signer.BlockUpdate(content, 0, content.Length);
 
-    return new SignedEnvelope<T>(payload, signedAt, signer.GenerateSignature(), signerKey);
+    return new SignedEnvelope<T>(payload, signedAt, signer.GenerateSignature(), signerKey, payloadBytes);
   }
 
   public bool HasValidSignature<T>(SignedEnvelope<T> envelope, string publicKey)
@@ -67,11 +77,35 @@ public sealed class MessageSigner(TimeProvider clock) : IMessageSigner
       return false;
     }
 
+    // Check the exact bytes the sender signed when the envelope carries them; a sender that predates the signed bytes
+    // is checked over a re-serialization of its payload, which matches as long as the contract hasn't changed.
+    var payloadBytes = envelope.SignedPayload is { Length: > 0 } signed ? signed : MessagePackSerializer.Serialize(envelope.Payload);
+
     var verifier = new Ed25519Signer();
     verifier.Init(forSigning: false, new Ed25519PublicKeyParameters(keyBytes));
-    var content = SignedContent(envelope.Payload, envelope.SignedAt, envelope.SignerKey);
+    var content = SignedContent(payloadBytes, envelope.SignedAt, envelope.SignerKey);
     verifier.BlockUpdate(content, 0, content.Length);
     return verifier.VerifySignature(envelope.Signature);
+  }
+
+  public bool TryReadSignedPayload<T>(SignedEnvelope<T> envelope, out T payload)
+  {
+    if (envelope.SignedPayload is not { Length: > 0 } bytes)
+    {
+      payload = envelope.Payload;
+      return true;
+    }
+
+    try
+    {
+      payload = MessagePackSerializer.Deserialize<T>(bytes);
+      return true;
+    }
+    catch (MessagePackSerializationException)
+    {
+      payload = default!;
+      return false;
+    }
   }
 
   public bool IsRecent<T>(SignedEnvelope<T> envelope, TimeSpan tolerance)
@@ -101,9 +135,8 @@ public sealed class MessageSigner(TimeProvider clock) : IMessageSigner
   }
 
   // domain | signed-at (unix ms, big endian) | signer key length + bytes | payload (MessagePack)
-  private static byte[] SignedContent<T>(T payload, DateTimeOffset signedAt, string signerKey)
+  private static byte[] SignedContent(byte[] payloadBytes, DateTimeOffset signedAt, string signerKey)
   {
-    var payloadBytes = MessagePackSerializer.Serialize(payload);
     var keyBytes = Encoding.UTF8.GetBytes(signerKey);
 
     var content = new byte[_domain.Length + sizeof(long) + sizeof(int) + keyBytes.Length + payloadBytes.Length];

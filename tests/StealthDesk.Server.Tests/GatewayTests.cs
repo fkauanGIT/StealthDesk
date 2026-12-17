@@ -1,3 +1,4 @@
+using MessagePack;
 using StealthDesk.Server.Tests.Infrastructure;
 
 namespace StealthDesk.Server.Tests;
@@ -86,17 +87,38 @@ public class GatewayTests
   }
 
   [Fact]
-  public async Task Report_ChangedAfterSigning_IsRefused()
+  public async Task Report_WithTamperedSignedBytes_IsRefused()
   {
     using var server = await ServerHost.OnPostgresAsync();
     await using var agent = await TestAgent.ConnectAsync(server);
     var envelope = agent.Sign(TestAgent.Report(Guid.NewGuid()));
 
-    var reply = await agent.SubmitAsync(envelope with { Payload = envelope.Payload with { MemoryTotalGb = 1024 } });
+    // Swap the signed bytes for a different (still decodable) report while keeping the original signature: the
+    // signature no longer matches the bytes it covers, so the report is refused and nothing is stored.
+    var otherBytes = MessagePackSerializer.Serialize(
+      TestAgent.Report(Guid.NewGuid()) with { InstallerKey = agent.InstallerKey },
+      cancellationToken: TestContext.Current.CancellationToken);
+    var reply = await agent.SubmitAsync(envelope with { SignedPayload = otherBytes });
 
     Assert.False(reply.Accepted);
     Assert.Equal("Signature verification failed.", reply.Error);
     Assert.False(await server.WithDbAsync(db => db.Devices.AnyAsync()));
+  }
+
+  [Fact]
+  public async Task Report_WithATamperedTypedCopy_IgnoresItAndStoresTheSignedValue()
+  {
+    using var server = await ServerHost.OnPostgresAsync();
+    await using var agent = await TestAgent.ConnectAsync(server);
+    var envelope = agent.Sign(TestAgent.Report(Guid.NewGuid())); // MemoryTotalGb = 16
+
+    // Change only the separately carried typed copy, not the signed bytes. The server acts on the signed bytes, so the
+    // change is ignored: the report is accepted and the stored value is the one that was signed.
+    var reply = await agent.SubmitAsync(envelope with { Payload = envelope.Payload with { MemoryTotalGb = 1024 } });
+
+    Assert.True(reply.Accepted, reply.Error);
+    var stored = await server.WithDbAsync(db => db.Devices.Select(x => x.MemoryTotalGb).SingleAsync());
+    Assert.Equal(16, stored);
   }
 
   [Fact]

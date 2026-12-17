@@ -1,3 +1,4 @@
+using MessagePack;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using StealthDesk.Contracts.Realtime;
@@ -63,7 +64,12 @@ public class DeviceNotificationTests
     await dashboard.SubscribeAsync(deviceId);
     var envelope = agent.Signer.Sign(TestAgent.Report(deviceId), agent.Keys.PrivateKey);
 
-    var reply = await agent.SubmitAsync(envelope with { Payload = envelope.Payload with { CpuCores = 64 } });
+    // Swap the signed bytes for a different report under the unchanged signature: the signature no longer matches the
+    // bytes it covers, so the report is refused and no dashboard hears about it.
+    var tamperedBytes = MessagePackSerializer.Serialize(
+      TestAgent.Report(deviceId) with { CpuCores = 64 },
+      cancellationToken: TestContext.Current.CancellationToken);
+    var reply = await agent.SubmitAsync(envelope with { SignedPayload = tamperedBytes });
 
     Assert.False(reply.Accepted);
     await Assert.ThrowsAsync<TimeoutException>(() => dashboard.NextChangeAsync(within: TimeSpan.FromSeconds(1)));
