@@ -124,7 +124,8 @@ public class DeviceDetailsTests : BunitContext
   public void WithThePermission_ButOffline_TheDesktopPreview_IsStillRendered()
   {
     // Not conditioned on IsOnline: a live push flipping it would tear the element down and fetch again. An offline
-    // device's request just answers 404, handled by the image's own onerror at the browser level.
+    // device's request just answers 404; the image is then hidden by the bundled desktop-preview.js, not an inline
+    // handler the Content-Security-Policy would block.
     var device = Detailed() with { IsOnline = false };
     _api.RespondWith(device);
     _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, SeeDesktopPreview: true));
@@ -132,6 +133,22 @@ public class DeviceDetailsTests : BunitContext
     var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
 
     page.WaitForAssertion(() => Assert.Contains("sd-desktop-preview", page.Markup));
+  }
+
+  [Fact]
+  public void DesktopPreview_HasNoInlineErrorHandler_WhichTheCspWouldBlock()
+  {
+    // The server sends a Content-Security-Policy with no 'unsafe-inline' for scripts, so an inline onerror attribute
+    // never runs. The image must hide itself through the bundled script instead, so it carries no inline handler.
+    var device = Detailed();
+    _api.RespondWith(device);
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, SeeDesktopPreview: true));
+
+    var page = Render<DeviceDetails>(x => x.Add(p => p.Id, device.Id));
+
+    page.WaitForAssertion(() => Assert.Contains("sd-desktop-preview", page.Markup));
+    var image = page.Find("img.sd-desktop-preview");
+    Assert.False(image.HasAttribute("onerror"));
   }
 
   [Fact]
