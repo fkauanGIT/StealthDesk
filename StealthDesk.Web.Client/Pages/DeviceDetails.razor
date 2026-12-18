@@ -138,13 +138,14 @@ else
     </header>
 
     @* Not conditioned on device.IsOnline, which a live push can flip back and forth: that would tear down and
-       recreate this element, fetching the preview again each time. Offline just answers 404, handled by onerror. *@
+       recreate this element, fetching the preview again each time. Offline just answers 404; the image then hides
+       itself through the bundled desktop-preview.js, since the Content-Security-Policy refuses an inline onerror. *@
     @if (canSeeDesktopPreview)
     {
-        @* Hidden, never removed: taking the element out of the DOM ourselves would leave Blazor's own record of it
-           dangling, breaking the next render (even on another page) with "No element is currently associated with
+        @* Hidden by the script, never removed: taking the element out of the DOM would leave Blazor's own record of
+           it dangling, breaking the next render (even on another page) with "No element is currently associated with
            component ...". *@
-        <img class="sd-desktop-preview" src="@Routes.DeviceDesktopPreview(device.Id)" alt="A preview of @(device.Name)'s desktop" onerror="this.style.display='none'" />
+        <img class="sd-desktop-preview" src="@Routes.DeviceDesktopPreview(device.Id)" alt="A preview of @(device.Name)'s desktop" />
     }
 
     @if (groupsError is not null)

@@ -11,6 +11,9 @@
     <!-- Its own file, not an inline script, so the Content-Security-Policy can refuse inline scripts. Runs before the
          stylesheets below so the theme is set before anything is drawn. -->
     <script src="js/theme-boot.js"></script>
+    <!-- Its own file, not an inline onerror on the image, so the Content-Security-Policy can refuse inline scripts.
+         Hides a desktop-preview image whose request fails (an offline device answers 404). -->
+    <script src="js/desktop-preview.js"></script>
     <link rel="stylesheet" href="css/tokens.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
