@@ -172,6 +172,38 @@ public class PersonalAccessTokenApiTests
   }
 
   [Fact]
+  public async Task LastUsed_IsCoalesced_NotWrittenOnEveryRequest()
+  {
+    var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+    using var server = ServerHost.InMemory().WithServices(services => services.AddSingleton<TimeProvider>(clock));
+    var (admin, tenant) = await RegisterAsync(server, "admin@example.com");
+    var created = await CreateAsync(admin, Restricted("Script", Allow(PermissionNames.TenantUsersRead, tenant)));
+    var users = $"{Routes.Users}?tenantId={tenant}";
+    using var script = WithToken(server, created.PlainTextToken);
+
+    await script.GetAsync(users, Cancel);
+    var first = await LastUsedAsync(server, created.Token.Id);
+
+    // A second request moments later must not move LastUsed: the per-request write is shed.
+    clock.Advance(TimeSpan.FromSeconds(5));
+    await script.GetAsync(users, Cancel);
+    var within = await LastUsedAsync(server, created.Token.Id);
+
+    // Past the interval, it refreshes again.
+    clock.Advance(TimeSpan.FromMinutes(5));
+    await script.GetAsync(users, Cancel);
+    var after = await LastUsedAsync(server, created.Token.Id);
+
+    Assert.NotNull(first);
+    Assert.Equal(first, within);
+    Assert.NotNull(after);
+    Assert.True(after > within);
+  }
+
+  private static Task<DateTimeOffset?> LastUsedAsync(ServerHost server, Guid tokenId) =>
+    server.WithDbAsync(db => db.PersonalAccessTokens.Where(x => x.Id == tokenId).Select(x => x.LastUsed).SingleAsync());
+
+  [Fact]
   public async Task RepeatedFailures_AreRefusedForAWhile_EvenWithTheRightSecret()
   {
     var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
