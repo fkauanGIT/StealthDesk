@@ -498,10 +498,7 @@ public static class DeviceEndpoints
   }
 
   // The build hands out an agent whose version matches this server's, so an older agent is behind.
-  private static readonly Version ServerAgentVersion = NormalizeVersion(typeof(DeviceEndpoints).Assembly.GetName().Version?.ToString());
-
-  private static Version NormalizeVersion(string? version) =>
-    Version.TryParse(version, out var v) ? new Version(v.Major, v.Minor, v.Build < 0 ? 0 : v.Build) : new Version(0, 0, 0);
+  private static readonly Version ServerAgentVersion = AgentVersion.Normalize(typeof(DeviceEndpoints).Assembly.GetName().Version?.ToString());
 
   public static DeviceSummary ToSummary(DeviceRecord device) => new()
   {
@@ -533,7 +530,7 @@ public static class DeviceEndpoints
     FailedUpdate = device.FailedUpdateVersion is { } failedVersion && device.FailedUpdateAt is { } failedAt
       ? new UpdateFailure { Version = failedVersion, Reason = device.FailedUpdateReason ?? string.Empty, At = failedAt }
       : null,
-    IsOutdated = NormalizeVersion(device.AgentVersion) is var agent && agent > new Version(0, 0, 0) && agent < ServerAgentVersion,
+    IsOutdated = AgentVersion.Normalize(device.AgentVersion) is var agent && agent > new Version(0, 0, 0) && agent < ServerAgentVersion,
     GroupIds = [.. device.GroupMemberships.Select(x => x.DeviceGroupId).Order()],
   };
 }

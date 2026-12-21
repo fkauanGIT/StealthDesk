@@ -92,7 +92,7 @@ public sealed class DeviceRegistry(StealthDeskDb db, ILogger<DeviceRegistry> log
     }
 
     // A failure for a version the device already runs (or has passed) would be cleared again on the next heartbeat.
-    if (NormalizeVersion(failure.Version) <= NormalizeVersion(device.AgentVersion))
+    if (AgentVersion.Normalize(failure.Version) <= AgentVersion.Normalize(device.AgentVersion))
     {
       return device;
     }
@@ -168,18 +168,13 @@ public sealed class DeviceRegistry(StealthDeskDb db, ILogger<DeviceRegistry> log
 
     // A failure is kept until the device runs that version or a newer one; a heartbeat that reports catching up clears it.
     if (device.FailedUpdateVersion is { } failedVersion
-      && NormalizeVersion(report.AgentVersion) >= NormalizeVersion(failedVersion))
+      && AgentVersion.Normalize(report.AgentVersion) >= AgentVersion.Normalize(failedVersion))
     {
       device.FailedUpdateVersion = null;
       device.FailedUpdateReason = null;
       device.FailedUpdateAt = null;
     }
   }
-
-  // "1.5" and "1.5.0.0" mean the same version; a build or revision the other lacks counts as zero, and anything
-  // unparseable is treated as the lowest version so it never looks newer than a real one.
-  private static Version NormalizeVersion(string? value) =>
-    Version.TryParse(value, out var version) ? new Version(version.Major, version.Minor, Math.Max(version.Build, 0)) : new Version(0, 0, 0);
 
   private static string Fit(string? value, int maxLength) =>
     string.IsNullOrEmpty(value) ? string.Empty : value.Length <= maxLength ? value : value[..maxLength];

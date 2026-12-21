@@ -1,4 +1,5 @@
 using System.Reflection;
+using StealthDesk.Contracts.Agents;
 
 namespace StealthDesk.Agent.Core.Updates;
 
@@ -15,6 +16,6 @@ public sealed class InstalledAgentVersion(Version value)
     var informational = Assembly.GetEntryAssembly()?
       .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
       .InformationalVersion.Split('+')[0];
-    return AgentUpdater.NormalizeVersion(informational);
+    return AgentVersion.Normalize(informational);
   }
 }

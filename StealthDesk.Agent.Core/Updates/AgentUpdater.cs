@@ -62,7 +62,7 @@ public sealed class AgentUpdater(
       return false;
     }
 
-    var offered = NormalizeVersion(signature.Version);
+    var offered = AgentVersion.Normalize(signature.Version);
     if (offered <= installed.Value)
     {
       logger.LogDebug("The server's build {Offered} isn't newer; nothing to do.", offered);
@@ -160,12 +160,6 @@ public sealed class AgentUpdater(
       return false;
     }
   }
-
-  /// <summary>A version with its build filled in and no revision, so "1.5.0" and "1.5.0.0" compare equal.</summary>
-  public static Version NormalizeVersion(string? version) =>
-    Version.TryParse(version, out var parsed)
-      ? new Version(parsed.Major, parsed.Minor, parsed.Build < 0 ? 0 : parsed.Build)
-      : new Version(0, 0, 0);
 
   internal static readonly string AgentZipFileName = $"{StealthDesk.Branding.Brand.AgentName}.zip";
 }
