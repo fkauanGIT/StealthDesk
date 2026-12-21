@@ -258,6 +258,6 @@ internal static class AgentCommandLine
   private static (AgentInstallation Installation, AgentInstaller Tool) Installer(string? instanceName, TextWriter? output)
   {
     var installation = Installation(instanceName);
-    return (installation, new AgentInstaller(installation, output ?? Console.Out));
+    return (installation, new AgentInstaller(installation, output ?? Console.Out, new WindowsServiceManager()));
   }
 }
