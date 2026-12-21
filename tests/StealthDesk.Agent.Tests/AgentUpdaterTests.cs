@@ -99,6 +99,24 @@ public sealed class AgentUpdaterTests : IDisposable
   }
 
   [Fact]
+  public async Task ATransientDownloadFailure_DoesNotConsumeAnAttempt()
+  {
+    // The build is good, but the download fails transiently more times than MaxAttempts (a server briefly
+    // unreachable). A flaky network alone must not strand the agent: once a download succeeds, it still installs.
+    var (signature, trusted) = Sign(Build, "1.6.0");
+    var server = new FakeServer(Build, signature) { FailDownloads = AgentUpdater.MaxAttempts + 1 };
+    var installer = new RecordingInstaller();
+    var updater = Updater(server, installer, trusted, installed: "1.5.0");
+
+    for (var i = 0; i < AgentUpdater.MaxAttempts + 2; i++)
+    {
+      await updater.CheckOnceAsync(Cancel);
+    }
+
+    Assert.Equal(Build, Assert.Single(installer.Installed));
+  }
+
+  [Fact]
   public async Task TriesAgainWhenTheServerOffersADifferentVersion()
   {
     var (failing, _) = Sign(Build, "1.6.0");
@@ -199,6 +217,9 @@ public sealed class AgentUpdaterTests : IDisposable
     public int SignatureRequests { get; private set; }
     public int DownloadRequests { get; private set; }
 
+    /// <summary>Make this many download requests fail transiently, as a briefly unreachable server would, before any succeeds.</summary>
+    public int FailDownloads { get; set; }
+
     public void Offer(AgentSignature next) => _signature = next;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -214,6 +235,12 @@ public sealed class AgentUpdaterTests : IDisposable
 
       if (path == Routes.WindowsAgentDownload)
       {
+        if (FailDownloads > 0)
+        {
+          FailDownloads--;
+          throw new HttpRequestException("The server is unreachable.");
+        }
+
         DownloadRequests++;
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zip) };
       }

@@ -86,17 +86,20 @@ public sealed class AgentUpdater(
 
     logger.LogInformation("The server offers {Offered}; this agent is {Installed}. Updating.", offered, installed.Value);
 
-    // Count the attempt before trying it, so a build that never installs can't be retried without end.
-    state.Write(attempts with { AttemptVersion = signature.Version, AttemptCount = soFar + 1 });
-
     var folder = Path.Combine(paths.InstanceFolder, "update");
     Directory.CreateDirectory(folder);
     var zipPath = Path.Combine(folder, AgentZipFileName);
     if (!await DownloadAsync(server, zipPath, cancellationToken))
     {
+      // A download that never arrives (a server briefly unreachable) is transient and records a failure to report,
+      // but does not count as an attempt: a flaky network alone must not strand the agent on an old version.
       RecordFailure(signature.Version, "The build couldn't be downloaded from the server.");
       return false;
     }
+
+    // Count the attempt now the build is in hand, so a build that verifies and installs yet never comes back up
+    // (or one that keeps failing verification) can't be retried without end, while transient download failures don't.
+    state.Write(attempts with { AttemptVersion = signature.Version, AttemptCount = soFar + 1 });
 
     await using (var zip = File.OpenRead(zipPath))
     {
