@@ -232,15 +232,30 @@ public sealed class PersonalAccessTokenService(
       return null;
     }
 
-    if (verified == PasswordVerificationResult.SuccessRehashNeeded)
+    var rehashed = verified == PasswordVerificationResult.SuccessRehashNeeded;
+    if (rehashed)
     {
       token.HashedSecret = hasher.HashPassword(token, parts[1]);
     }
 
-    token.LastUsed = now;
-    await db.SaveChangesAsync(cancellationToken);
+    // LastUsed only needs to be roughly right, so shed the write when the stored value is already recent: a token a
+    // script hammers then writes at most once per interval instead of once per request. A needed rehash still persists.
+    var refreshLastUsed = token.LastUsed is not { } last || now - last >= LastUsedGranularity;
+    if (refreshLastUsed)
+    {
+      token.LastUsed = now;
+    }
+
+    if (rehashed || refreshLastUsed)
+    {
+      await db.SaveChangesAsync(cancellationToken);
+    }
+
     return token;
   }
+
+  /// <summary>How stale a token's recorded last use may get before a validation refreshes it, to shed per-request writes.</summary>
+  private static readonly TimeSpan LastUsedGranularity = TimeSpan.FromMinutes(1);
 
   private IQueryable<PersonalAccessTokenRecord> Tokens() => db.PersonalAccessTokens.IgnoreQueryFilters();
 
