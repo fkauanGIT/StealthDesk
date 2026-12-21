@@ -129,7 +129,7 @@ public sealed class HeartbeatService(
   // Don't report a failure for a version the agent already runs: the update either succeeded or was overtaken.
   private Contracts.Devices.UpdateFailure? FailedUpdateToReport(string agentVersion) =>
     updateState.Read().Failure is { } failure
-      && Updates.AgentUpdater.NormalizeVersion(failure.Version) > Updates.AgentUpdater.NormalizeVersion(agentVersion)
+      && Contracts.Agents.AgentVersion.Normalize(failure.Version) > Contracts.Agents.AgentVersion.Normalize(agentVersion)
         ? failure
         : null;
 

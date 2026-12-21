@@ -186,7 +186,7 @@ public sealed class AgentUpdaterTests : IDisposable
       _folder.Paths,
       installer,
       new UpdateStateStore(_folder.Paths),
-      new InstalledAgentVersion(AgentUpdater.NormalizeVersion(installed)),
+      new InstalledAgentVersion(AgentVersion.Normalize(installed)),
       trusted,
       TimeProvider.System,
       NullLogger<AgentUpdater>.Instance);
