@@ -14,7 +14,7 @@ namespace StealthDesk.Agent.Windows.Service;
 /// service and its Apps entry and starts it. Uninstall removes all of that, the device's identity included.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class AgentInstaller(AgentInstallation installation, TextWriter output)
+public class AgentInstaller(AgentInstallation installation, TextWriter output, IServiceManager services)
 {
   private const int Failed = 1;
   private static readonly string CopyPrefix = $"{Brand.DataFolderName}-agent-";
@@ -34,6 +34,11 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     using var identity = WindowsIdentity.GetCurrent();
     return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
   }
+
+  // Overridable so a test can drive install/uninstall without an elevated process or real OS side effects.
+  protected virtual bool Elevated() => IsElevated();
+
+  protected virtual void ProtectDataFolder() => DataFolderSecurity.Protect(installation.DataFolder);
 
   /// <summary>Whether this process runs from the install folder, which install and uninstall replace or delete.</summary>
   public bool RunsFromInstallFolder(string startupFolder) =>
@@ -62,7 +67,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
   /// <summary>Replaces an installed agent's files, keeping the device's identity: it joined already, so no key.</summary>
   public async Task<int> UpdateAsync(string executable, Join join, CancellationToken cancellationToken)
   {
-    if (!ServiceManager.Exists(installation.ServiceName))
+    if (!services.Exists(installation.ServiceName))
     {
       output.WriteLine($"There is no {installation.ServiceName} service to update: use install.");
       return Failed;
@@ -74,24 +79,24 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
   /// <param name="executable">The agent being installed: it, or its folder's files for a regular build, are copied.</param>
   public async Task<int> InstallAsync(string executable, Join join, CancellationToken cancellationToken)
   {
-    if (!IsElevated())
+    if (!Elevated())
     {
       output.WriteLine("Install needs an administrator: run it from an elevated terminal.");
       return Failed;
     }
 
     var existingData = Directory.Exists(installation.DataFolder);
-    var existingService = ServiceManager.Exists(installation.ServiceName);
+    var existingService = services.Exists(installation.ServiceName);
     try
     {
       output.WriteLine($"Installing {installation.DisplayName} in {installation.InstallFolder}.");
 
       // A running agent would use the same identity: stop it while joining, but keep it until the server accepts.
-      ServiceManager.Stop(installation.ServiceName);
+      services.Stop(installation.ServiceName);
       StopProcessesFromInstallFolder();
 
       // Before the key pair exists, so it is never written where others can read it.
-      DataFolderSecurity.Protect(installation.DataFolder);
+      ProtectDataFolder();
 
       output.WriteLine("Joining the server.");
       if (await join(cancellationToken) is { } refusal)
@@ -102,7 +107,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
       }
 
       await SwapInNewFilesAsync(executable);
-      ServiceManager.CreateOrUpdate(installation, $"Keeps this device connected to its {Brand.Name} server.");
+      services.CreateOrUpdate(installation, $"Keeps this device connected to its {Brand.Name} server.");
       EnableSecureAttention();
       // Written by the join above too: what counts is the service writing it again.
       var accepted = Path.Combine(installation.DataFolder, AcceptedSignal.FileName);
@@ -111,7 +116,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
         File.Delete(accepted);
       }
 
-      ServiceManager.Start(installation.ServiceName);
+      services.Start(installation.ServiceName);
       if (existingService && !await AppearsAsync(accepted, cancellationToken))
       {
         throw new TimeoutException($"the new agent wasn't accepted by its server within {AcceptTimeout.TotalMinutes} minutes.");
@@ -188,14 +193,14 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     {
       if (Directory.Exists(PreviousFolder))
       {
-        ServiceManager.Stop(installation.ServiceName);
+        services.Stop(installation.ServiceName);
         StopProcessesFromInstallFolder();
         DeleteFolder(installation.InstallFolder);
         Directory.Move(PreviousFolder, installation.InstallFolder);
       }
 
       DeleteFolder(NewFolder);
-      ServiceManager.Start(installation.ServiceName);
+      services.Start(installation.ServiceName);
       output.WriteLine("The agent installed before keeps running.");
     }
     catch (Exception ex)
@@ -206,7 +211,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
 
   public async Task<int> UninstallAsync(string startupFolder)
   {
-    if (!IsElevated())
+    if (!Elevated())
     {
       output.WriteLine("Uninstall needs an administrator: run it from an elevated terminal.");
       return Failed;
@@ -235,8 +240,8 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
 
   private void RemoveService()
   {
-    ServiceManager.Stop(installation.ServiceName);
-    ServiceManager.Delete(installation.ServiceName);
+    services.Stop(installation.ServiceName);
+    services.Delete(installation.ServiceName);
   }
 
   // A refused join changed nothing yet: an earlier installation runs again as it was, and a new one leaves nothing.
@@ -250,7 +255,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
 
     try
     {
-      ServiceManager.Start(installation.ServiceName);
+      services.Start(installation.ServiceName);
       output.WriteLine("The installed agent keeps running as it was.");
     }
     catch (Exception ex)
@@ -309,7 +314,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     }
   }
 
-  private void WriteAppsEntry()
+  protected virtual void WriteAppsEntry()
   {
     using var key = Registry.LocalMachine.CreateSubKey(installation.UninstallKeyPath, writable: true);
     var version = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
@@ -325,10 +330,10 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
   }
 
-  private void DeleteAppsEntry() => Registry.LocalMachine.DeleteSubKeyTree(installation.UninstallKeyPath, throwOnMissingSubKey: false);
+  protected virtual void DeleteAppsEntry() => Registry.LocalMachine.DeleteSubKeyTree(installation.UninstallKeyPath, throwOnMissingSubKey: false);
 
   // Ctrl+Alt+Del from a viewer needs this; a failure here isn't worth failing the install over.
-  private void EnableSecureAttention()
+  protected virtual void EnableSecureAttention()
   {
     try
     {
@@ -340,7 +345,7 @@ public sealed class AgentInstaller(AgentInstallation installation, TextWriter ou
     }
   }
 
-  private void DisableSecureAttention()
+  protected virtual void DisableSecureAttention()
   {
     try
     {

@@ -67,7 +67,7 @@ public class AgentInstallationTests
   {
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows paths.");
 
-    var installer = new AgentInstaller(Installation(instance: null, debug: false), TextWriter.Null);
+    var installer = new AgentInstaller(Installation(instance: null, debug: false), TextWriter.Null, new WindowsServiceManager());
 
     Assert.Equal(fromInstallFolder, installer.RunsFromInstallFolder(startupFolder));
   }
