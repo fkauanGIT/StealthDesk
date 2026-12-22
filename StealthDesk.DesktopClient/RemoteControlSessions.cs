@@ -87,6 +87,10 @@ internal sealed class RemoteControlSessions(
 
   private readonly ConcurrentDictionary<Guid, RemoteControlSession> _sessions = new();
 
+  // The privacy screen and input block are process-wide, but several sessions can share a desktop: this keeps each on
+  // while any session that turned it on is still running, so ending one doesn't lift them for the others.
+  private readonly SharedDesktopControls _controls = new(privacyScreen, injector);
+
   public IReadOnlyList<RemoteControlSession> Running => [.. _sessions.Values];
 
   /// <summary>Starts joining the relay; null once started, otherwise why it can't.</summary>
@@ -171,23 +175,15 @@ internal sealed class RemoteControlSessions(
     }
     finally
     {
-      // However the session ended, the device's own mouse and keyboard must work again.
+      // Drop this session's hold on the shared privacy screen and input block. Each stays on if another session still
+      // holds it, and is turned off (so the device's own mouse and keyboard work again) only when the last one ends.
       try
       {
-        injector.SetBlockInput(false);
+        _controls.Release(session.Id);
       }
       catch (Exception ex)
       {
-        logger.LogWarning(ex, "Couldn't unblock input after session {SessionId} ended.", session.Id);
-      }
-
-      try
-      {
-        privacyScreen.SetActive(false);
-      }
-      catch (Exception ex)
-      {
-        logger.LogWarning(ex, "Couldn't lift the privacy screen after session {SessionId} ended.", session.Id);
+        logger.LogWarning(ex, "Couldn't release the shared controls after session {SessionId} ended.", session.Id);
       }
 
       _sessions.TryRemove(new KeyValuePair<Guid, RemoteControlSession>(session.Id, session));
@@ -317,9 +313,14 @@ internal sealed class RemoteControlSessions(
           break;
         case StreamMessageType.BlockInput:
           var requested = MessagePackSerializer.Deserialize<BlockInput>(message.Payload);
-          if (input.SetBlockInput(requested.Active) is { } active)
+          if (session.Permissions.BlockInput)
           {
+            var active = _controls.SetBlockInput(session.Id, requested.Active);
             await stream.SendReplyAsync(StreamMessageType.BlockInput, new BlockInput(active), cancellationToken);
+          }
+          else
+          {
+            logger.LogDebug("A viewer without the block-input permission tried to use it for session {SessionId}.", session.Id);
           }
 
           break;
@@ -352,7 +353,7 @@ internal sealed class RemoteControlSessions(
       return;
     }
 
-    var active = privacyScreen.SetActive(requested.Active);
+    var active = _controls.SetPrivacyScreen(session.Id, requested.Active);
     await stream.SendReplyAsync(StreamMessageType.PrivacyScreen, new PrivacyScreen(active), cancellationToken);
   }
 
