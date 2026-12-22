@@ -35,7 +35,7 @@ internal sealed class WindowsClipboard(ILogger<WindowsClipboard> logger) : IClip
             try
             {
                 var handle = PInvoke.GetClipboardData(CF_UNICODETEXT);
-                return handle == default ? null : Marshal.PtrToStringUni(handle);
+                return handle == default ? null : ReadUnicodeText((nint)handle);
             }
             finally
             {
@@ -50,6 +50,31 @@ internal sealed class WindowsClipboard(ILogger<WindowsClipboard> logger) : IClip
         finally
         {
             _gate.Release();
+        }
+    }
+
+    // CF_UNICODETEXT hands back a movable global memory handle, not a pointer to the text: it has to be locked to get
+    // the pointer, and unlocked afterwards. Reading the handle as if it were the text returns the handle table entry.
+    // Internal for a test that reads a genuinely movable handle (whose handle differs from its pointer) back as text.
+    internal static unsafe string? ReadUnicodeText(nint handle)
+    {
+        var global = new HGLOBAL(handle);
+        var pointer = PInvoke.GlobalLock(global);
+        if (pointer is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            // GlobalSize can round the allocation up past the text, so the string may end before it: stop at the NUL.
+            var span = new ReadOnlySpan<char>(pointer, (int)(PInvoke.GlobalSize(global) / sizeof(char)));
+            var end = span.IndexOf('\0');
+            return (end < 0 ? span : span[..end]).ToString();
+        }
+        finally
+        {
+            PInvoke.GlobalUnlock(global);
         }
     }
 
