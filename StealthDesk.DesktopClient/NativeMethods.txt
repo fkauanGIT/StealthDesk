@@ -40,6 +40,9 @@ CloseClipboard
 GetClipboardData
 SetClipboardData
 EmptyClipboard
+GlobalLock
+GlobalUnlock
+GlobalSize
 OpenInputDesktop
 GetThreadDesktop
 SetThreadDesktop
