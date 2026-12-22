@@ -189,11 +189,58 @@ public sealed class RemoteControlSessionsTests : IAsyncDisposable
     Assert.Equal("The desktop client is closing.", closing);
   }
 
+  [Fact]
+  public async Task AMalformedMessage_EndsTheSession_AndStopsTheCaptureLoops()
+  {
+    var screen = new CountingScreen();
+    var (relay, device) = await SocketPairAsync();
+    var sessions = new RemoteControlSessions(
+      (address, _) => { _joined.Enqueue(address); return Task.FromResult(device); },
+      () => screen, FakeScreen.Encode, NextVideoEncoder, _input, _clipboard, _inputDesktop, _privacyScreen,
+      () => _sessionNotifications, _notices, TimeProvider.System, _lifetime, NullLogger<RemoteControlSessions>.Instance);
+    sessions.Start(Request(notify: false));
+    var session = Assert.Single(sessions.Running);
+    Assert.True(await Wait.UntilAsync(() => screen.Captures > 0), "The session never started capturing.");
+
+    // The viewer sends an envelope marked as an ack whose payload isn't a StreamAck. On the old code this threw out
+    // of the relay loop and left the capture loops running for the rest of the client's life.
+    var envelope = new StreamEnvelope(StreamMessageType.Ack, [0xc1], TimeProvider.System.GetTimestamp());
+    await relay.SendAsync(MessagePack.MessagePackSerializer.Serialize(envelope, cancellationToken: Token), WebSocketMessageType.Binary, endOfMessage: true, Token);
+
+    await session.Ended.WaitAsync(TimeSpan.FromSeconds(5), Token);
+    var afterEnd = screen.Captures;
+    await Task.Delay(300, Token);
+
+    Assert.Equal(afterEnd, screen.Captures);
+    Assert.Empty(sessions.Running);
+  }
+
   public ValueTask DisposeAsync()
   {
     _lifetime.StopApplication();
     _disposables.ForEach(x => x.Dispose());
     return ValueTask.CompletedTask;
+  }
+
+  // Counts how often the screen is captured, to tell a stopped capture loop from one still running.
+  private sealed class CountingScreen : IScreenCapture
+  {
+    private readonly FakeScreen _inner = new();
+    private int _captures;
+
+    public int Captures => Volatile.Read(ref _captures);
+
+    public IReadOnlyList<DisplayInfo> Displays() => _inner.Displays();
+
+    public CursorKind Cursor() => _inner.Cursor();
+
+    public CaptureResult Capture(DisplayInfo display, bool fullFrame, bool drawCursor)
+    {
+      Interlocked.Increment(ref _captures);
+      return _inner.Capture(display, fullFrame, drawCursor);
+    }
+
+    public void Dispose() => _inner.Dispose();
   }
 
   private static DesktopRemoteControlStart Request(bool notify, ViewerPermissions? permissions = null) => new(

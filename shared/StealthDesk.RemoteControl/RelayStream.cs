@@ -135,7 +135,19 @@ public sealed class RelayStream(WebSocket socket, TimeProvider clock, ILogger lo
 
         if (envelope.Type == StreamMessageType.Ack)
         {
-          Acknowledged(MessagePackSerializer.Deserialize<StreamAck>(envelope.Payload, cancellationToken: stopping));
+          StreamAck parsed;
+          try
+          {
+            parsed = MessagePackSerializer.Deserialize<StreamAck>(envelope.Payload, cancellationToken: stopping);
+          }
+          catch (MessagePackSerializationException ex)
+          {
+            logger.LogWarning(ex, "An ack from the other end couldn't be read; ending the stream.");
+            await TryCloseAsync(WebSocketCloseStatus.InvalidPayloadData, "An ack couldn't be read.");
+            return "The other end sent an ack that couldn't be read.";
+          }
+
+          Acknowledged(parsed);
           continue;
         }
 
@@ -144,7 +156,17 @@ public sealed class RelayStream(WebSocket socket, TimeProvider clock, ILogger lo
           MessagePackSerializer.Serialize(new StreamAck((int)message.Length, envelope.SentAt), cancellationToken: stopping),
           clock.GetTimestamp());
         await SendRawAsync(MessagePackSerializer.Serialize(ack, cancellationToken: stopping), stopping);
-        await handle(envelope, stopping);
+
+        try
+        {
+          await handle(envelope, stopping);
+        }
+        catch (Exception ex) when (!stopping.IsCancellationRequested)
+        {
+          logger.LogWarning(ex, "Handling a {Type} message failed; ending the stream.", envelope.Type);
+          await TryCloseAsync(WebSocketCloseStatus.InternalServerError, "A message couldn't be handled.");
+          return "A message couldn't be handled.";
+        }
       }
     }
     catch (Exception ex) when (stopping.IsCancellationRequested && ex is OperationCanceledException or WebSocketException or ObjectDisposedException)
