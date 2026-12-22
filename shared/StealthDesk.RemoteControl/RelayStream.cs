@@ -46,10 +46,25 @@ public sealed class RelayStream(WebSocket socket, TimeProvider clock, ILogger lo
   public TimeSpan Latency => TimeSpan.FromTicks(Interlocked.Read(ref _latencyTicks));
 
   /// <summary>Sends <paramref name="message"/>, once the other end acknowledged enough of what was sent before.</summary>
-  public async Task SendAsync<T>(StreamMessageType type, T message, CancellationToken cancellationToken)
+  public Task SendAsync<T>(StreamMessageType type, T message, CancellationToken cancellationToken) =>
+    SendAsync(type, message, waitForRoom: true, cancellationToken);
+
+  /// <summary>
+  /// Sends a short reply from inside the receive loop, without waiting for room. That loop is the only place acks are
+  /// read and room is freed, so a send it makes must never wait for room, or a full window deadlocks the session.
+  /// Use only for the loop's own small control replies; bulk senders use <see cref="SendAsync{T}(StreamMessageType, T, CancellationToken)"/>.
+  /// </summary>
+  public Task SendReplyAsync<T>(StreamMessageType type, T message, CancellationToken cancellationToken) =>
+    SendAsync(type, message, waitForRoom: false, cancellationToken);
+
+  private async Task SendAsync<T>(StreamMessageType type, T message, bool waitForRoom, CancellationToken cancellationToken)
   {
     ArgumentOutOfRangeException.ThrowIfEqual(type, StreamMessageType.Ack);
-    await WaitForRoomAsync(cancellationToken);
+    if (waitForRoom)
+    {
+      await WaitForRoomAsync(cancellationToken);
+    }
+
     var bytes = MessagePackSerializer.Serialize(
       new StreamEnvelope(type, MessagePackSerializer.Serialize(message, cancellationToken: cancellationToken), clock.GetTimestamp()),
       cancellationToken: cancellationToken);

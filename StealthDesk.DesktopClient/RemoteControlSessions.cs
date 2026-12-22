@@ -314,7 +314,7 @@ internal sealed class RemoteControlSessions(
           var requested = MessagePackSerializer.Deserialize<BlockInput>(message.Payload);
           if (input.SetBlockInput(requested.Active) is { } active)
           {
-            await stream.SendAsync(StreamMessageType.BlockInput, new BlockInput(active), cancellationToken);
+            await stream.SendReplyAsync(StreamMessageType.BlockInput, new BlockInput(active), cancellationToken);
           }
 
           break;
@@ -348,7 +348,7 @@ internal sealed class RemoteControlSessions(
     }
 
     var active = privacyScreen.SetActive(requested.Active);
-    await stream.SendAsync(StreamMessageType.PrivacyScreen, new PrivacyScreen(active), cancellationToken);
+    await stream.SendReplyAsync(StreamMessageType.PrivacyScreen, new PrivacyScreen(active), cancellationToken);
   }
 
   // The viewer may set the device's clipboard only with the write permission.
@@ -373,6 +373,6 @@ internal sealed class RemoteControlSessions(
     }
 
     var text = await clipboard.GetTextAsync() ?? string.Empty;
-    await stream.SendAsync(StreamMessageType.ClipboardText, new ClipboardText(Clipboard.Limit(text)), cancellationToken);
+    await stream.SendReplyAsync(StreamMessageType.ClipboardText, new ClipboardText(Clipboard.Limit(text)), cancellationToken);
   }
 }

@@ -74,6 +74,51 @@ public sealed class RelayStreamTests : IDisposable
   }
 
   [Fact]
+  public async Task AReply_FromInsideTheReceiveLoop_GoesOut_EvenWhenTheWindowIsFull()
+  {
+    var (viewer, device) = await PairAsync();
+
+    // The viewer reads the device's frames off the socket but never acknowledges them, so the device's send window
+    // stays full: only the receive loop frees room, and nothing is acking it.
+    _ = DrainWithoutAcking(viewer.Socket);
+
+    // The device streams frames from its own task until the window is full, then parks there.
+    var chunk = new string('x', 50 * 1024);
+    _ = Task.Run(
+      async () =>
+      {
+        try
+        {
+          while (true)
+          {
+            await device.Stream.SendAsync(TestType, chunk, _stop.Token);
+          }
+        }
+        catch
+        {
+          // The session ended.
+        }
+      },
+      _stop.Token);
+    Assert.True(await Until(() => device.Stream.UnacknowledgedBytes >= RelayStream.MaxUnacknowledgedBytes));
+
+    // The device's receive loop answers a control message from inside the handler. A reply that waited for room would
+    // wait for an ack the blocked loop can never read, freezing the session; this reply must still go out.
+    var replied = new TaskCompletionSource();
+    _ = device.Stream.RunAsync(
+      async (_, ct) =>
+      {
+        await device.Stream.SendReplyAsync(TestType, "ok", ct);
+        replied.TrySetResult();
+      },
+      _stop.Token);
+
+    await viewer.Stream.SendAsync(TestType, "please", Token);
+
+    await replied.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
+  }
+
+  [Fact]
   public async Task TheLatency_IsHowLongTheAckTookToComeBack()
   {
     var clock = new FakeTimeProvider();
@@ -152,6 +197,25 @@ public sealed class RelayStreamTests : IDisposable
   };
 
   private static Task Ignore(StreamEnvelope message, CancellationToken cancellationToken) => Task.CompletedTask;
+
+  // Reads whatever the other end sends and throws it away, without ever acknowledging it.
+  private Task DrainWithoutAcking(WebSocket socket) => Task.Run(
+    async () =>
+    {
+      var buffer = new byte[64 * 1024];
+      try
+      {
+        while (socket.State == WebSocketState.Open)
+        {
+          await socket.ReceiveAsync(buffer, _stop.Token);
+        }
+      }
+      catch
+      {
+        // The session ended.
+      }
+    },
+    _stop.Token);
 
   private static async Task<bool> Until(Func<bool> condition)
   {
