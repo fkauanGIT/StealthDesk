@@ -174,6 +174,32 @@ public sealed class RelayStreamTests : IDisposable
   }
 
   [Fact]
+  public async Task AnUnreadableAck_EndsTheStream_Cleanly()
+  {
+    var (sender, receiver) = await PairAsync();
+    var handled = 0;
+    var receiving = receiver.Stream.RunAsync((_, _) => { handled++; return Task.CompletedTask; }, _stop.Token);
+
+    // A well-formed envelope marked as an ack, but its payload isn't a StreamAck.
+    var envelope = new StreamEnvelope(StreamMessageType.Ack, [0xc1], TimeProvider.System.GetTimestamp());
+    await sender.Socket.SendAsync(MessagePackSerializer.Serialize(envelope, cancellationToken: Token), WebSocketMessageType.Binary, endOfMessage: true, Token);
+
+    Assert.Equal("The other end sent an ack that couldn't be read.", await receiving.WaitAsync(TimeSpan.FromSeconds(5), Token));
+    Assert.Equal(0, handled);
+  }
+
+  [Fact]
+  public async Task AHandlerThatThrows_EndsTheStream_Cleanly()
+  {
+    var (sender, receiver) = await PairAsync();
+    var receiving = receiver.Stream.RunAsync((_, _) => throw new InvalidOperationException("boom"), _stop.Token);
+
+    await sender.Stream.SendAsync(TestType, "anything", Token);
+
+    Assert.Equal("A message couldn't be handled.", await receiving.WaitAsync(TimeSpan.FromSeconds(5), Token));
+  }
+
+  [Fact]
   public async Task AnAck_CantBeSentAsAMessage()
   {
     var (sender, _) = await PairAsync();

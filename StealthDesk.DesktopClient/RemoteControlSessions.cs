@@ -146,13 +146,18 @@ internal sealed class RemoteControlSessions(
         var guarding = MonitorDesktopAsync(session, stream, streaming.Token);
         using var notifications = sessionNotifications();
         var watching = WatchSessionAsync(session, notifications, stream, streaming.Token);
-        var ended = await stream.RunAsync((message, ct) => HandleAsync(session, streamer, video, captureMode, input, stream, message, ct), lifetime.ApplicationStopping);
-        await streaming.CancelAsync();
-        await sending;
-        await streamingVideo;
-        await guarding;
-        await watching;
-        logger.LogDebug("The relay stream of session {SessionId} ended: {Reason}", session.Id, ended);
+        try
+        {
+          var ended = await stream.RunAsync((message, ct) => HandleAsync(session, streamer, video, captureMode, input, stream, message, ct), lifetime.ApplicationStopping);
+          logger.LogDebug("The relay stream of session {SessionId} ended: {Reason}", session.Id, ended);
+        }
+        finally
+        {
+          // However the stream ended, returned or threw, stop the loops and wait them out, so none outlives the
+          // session still capturing and holding the screen for the next one.
+          await streaming.CancelAsync();
+          await Task.WhenAll(sending, streamingVideo, guarding, watching);
+        }
       }
     }
     // Never the address in the log: it carries the session's token.
