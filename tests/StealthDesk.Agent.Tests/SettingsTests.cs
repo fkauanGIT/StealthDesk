@@ -34,6 +34,19 @@ public sealed class SettingsTests : IDisposable
   }
 
   [Fact]
+  public async Task SavingTheServerUrl_WritesIt_AndKeepsTheKey()
+  {
+    var store = _folder.OpenStore();
+    await store.SavePrivateKeyAsync("private-key", TestContext.Current.CancellationToken);
+
+    await store.SaveServerUrlAsync(new Uri("http://moved.example.com/"), TestContext.Current.CancellationToken);
+
+    var reopened = _folder.OpenStore().Current;
+    Assert.Equal(new Uri("http://moved.example.com/"), reopened.ServerUrl);
+    Assert.Equal("private-key", reopened.PrivateKey);
+  }
+
+  [Fact]
   public async Task Saving_KeepsOtherSectionsOfTheFile()
   {
     Directory.CreateDirectory(_folder.Paths.InstanceFolder);

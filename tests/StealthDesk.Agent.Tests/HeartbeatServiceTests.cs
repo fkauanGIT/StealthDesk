@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using StealthDesk.Agent.Core.Heartbeat;
@@ -215,6 +216,42 @@ public sealed class HeartbeatServiceTests : IDisposable
     await heartbeat.SendNowAsync(TestContext.Current.CancellationToken);
 
     Assert.Empty(_channel.Received);
+  }
+
+  [Fact]
+  public async Task AReinstallWithANewServer_IsRemembered_EvenWhenTheDeviceKeepsItsId()
+  {
+    // An agent already joined the old server, so it has its key and id saved.
+    var deviceId = Guid.NewGuid();
+    var tenantId = Guid.NewGuid();
+    var privateKey = new MessageSigner(TimeProvider.System).CreateKeys().PrivateKey;
+    Directory.CreateDirectory(_folder.Paths.InstanceFolder);
+    await File.WriteAllTextAsync(
+      _folder.Paths.SettingsFile,
+      $$"""{ "Agent": { "ServerUrl": "http://old.example.com/", "DeviceId": "{{deviceId}}", "TenantId": "{{tenantId}}", "PrivateKey": "{{privateKey}}" } }""",
+      TestContext.Current.CancellationToken);
+
+    // Reinstalling with --server http://new.example.com: the saved file still says old, the command line says new.
+    var store = OverriddenStore(new Uri("http://new.example.com/"));
+
+    // The server keeps the device's id, so the identity isn't rewritten — the path where the bug used to hide.
+    _channel.Answer = _ => GatewayReply.Accept(new ReportReceipt(deviceId, tenantId, DateTimeOffset.UtcNow));
+    using var heartbeat = Create(store);
+
+    await heartbeat.SendNowAsync(TestContext.Current.CancellationToken);
+
+    Assert.Equal(new Uri("http://new.example.com/"), _folder.OpenStore().Current.ServerUrl);
+  }
+
+  // A store built the way install does: the saved file first, then --server overriding it in memory.
+  private SettingsStore OverriddenStore(Uri server)
+  {
+    var configuration = new ConfigurationBuilder()
+      .AddJsonFile(_folder.Paths.SettingsFile, optional: true)
+      .AddInMemoryCollection(new Dictionary<string, string?> { [$"{AgentSettings.Section}:{nameof(AgentSettings.ServerUrl)}"] = server.ToString() })
+      .Build();
+    var settings = configuration.GetSection(AgentSettings.Section).Get<AgentSettings>() ?? new AgentSettings();
+    return new SettingsStore(Options.Create(settings), _folder.Paths);
   }
 
   private HeartbeatService Create(ISettingsStore store) => new(
