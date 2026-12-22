@@ -83,7 +83,15 @@ public sealed class HeartbeatService(
       if (receipt.DeviceId != identity.DeviceId || receipt.TenantId != identity.TenantId)
       {
         logger.LogInformation("Server registered this device as {DeviceId}; saving it.", receipt.DeviceId);
+        // Saving the identity rewrites the whole section, so the server address in use is kept along with it.
         await settings.SaveIdentityAsync(receipt.DeviceId, receipt.TenantId, cancellationToken);
+      }
+      else if (identity.ServerUrl is { } serverUrl)
+      {
+        // The device kept its id, so its identity wasn't rewritten. Still remember the server it just joined, so a
+        // reinstall that moved the agent to a new --server address sticks instead of the service going back to the
+        // old one (the save is skipped when the address is already the saved one).
+        await settings.SaveServerUrlAsync(serverUrl, cancellationToken);
       }
 
       _firstAnswer.TrySetResult(null);
