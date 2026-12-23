@@ -19,6 +19,7 @@ public class FileManagerPageTests : BunitContext
   public FileManagerPageTests()
   {
     Services.AddSingleton(_api.CreateClient());
+    Services.AddSingleton(new FileUploadClient(_api.CreateClient()));
     Services.AddSingleton<DeviceStore>();
     Services.AddSingleton<ILiveUpdates>(_live);
     Services.AddSingleton<IDeviceHub>(_hub);
@@ -113,6 +114,25 @@ public class FileManagerPageTests : BunitContext
     page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("hello", "note.txt"));
 
     page.WaitForAssertion(() => Assert.Contains("note.txt", page.Markup));
+    Assert.Contains(_api.Requests, x => x.StartsWith("POST", StringComparison.Ordinal) && x.Contains("/files/upload"));
+  }
+
+  [Fact]
+  public void AnUploadThatTimesOut_ShowsAMessage_InsteadOfLettingTheExceptionEscape()
+  {
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: true));
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("input[type=file]")));
+
+    // The default HttpClient aborts at 100 s; the runtime surfaces that as a TaskCanceledException.
+    _api.Fail(new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing."));
+
+    page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("hello", "big.bin"));
+
+    page.WaitForAssertion(() => Assert.Contains("took too long", page.Markup));
     Assert.Contains(_api.Requests, x => x.StartsWith("POST", StringComparison.Ordinal) && x.Contains("/files/upload"));
   }
 

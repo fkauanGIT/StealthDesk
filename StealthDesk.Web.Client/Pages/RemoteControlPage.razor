@@ -213,22 +213,34 @@ else
         if (state == ViewState.Streaming && !inited && connection is { } ready)
         {
             inited = true;
-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/remote-desktop.js");
-            await module.InvokeVoidAsync("init", viewId, canvas);
-            await module.InvokeVoidAsync("initVideo", viewId, videoCanvas);
-            if (pendingSize is { } size)
+            try
             {
-                await module.InvokeVoidAsync("resize", viewId, size.Width, size.Height);
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/remote-desktop.js");
+                await module.InvokeVoidAsync("init", viewId, canvas);
+                await module.InvokeVoidAsync("initVideo", viewId, videoCanvas);
+                if (pendingSize is { } size)
+                {
+                    await module.InvokeVoidAsync("resize", viewId, size.Width, size.Height);
+                }
+
+                await ready.StartAsync(cts!.Token);
+                await ready.ApplyAsync(CurrentSettings());
+
+                // Capture the mouse and keyboard only for a viewer allowed to control; view-only never sends input.
+                if (canInteract)
+                {
+                    self = DotNetObjectReference.Create(this);
+                    await module.InvokeVoidAsync("attachInput", viewId, canvas, videoCanvas, self);
+                }
             }
-
-            await ready.StartAsync(cts!.Token);
-            await ready.ApplyAsync(CurrentSettings());
-
-            // Capture the mouse and keyboard only for a viewer allowed to control; view-only never sends input.
-            if (canInteract)
+            catch (OperationCanceledException)
             {
-                self = DotNetObjectReference.Create(this);
-                await module.InvokeVoidAsync("attachInput", viewId, canvas, videoCanvas, self);
+                // The view is being torn down (the viewer left or the page is navigating away); nothing to show.
+            }
+            catch (Exception)
+            {
+                // The relay refused the join (session expired, device never joined, or a proxy blocked /relay).
+                End("Couldn't connect to the session. It may have expired, or the connection was refused.");
             }
         }
     }

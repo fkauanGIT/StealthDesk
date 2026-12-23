@@ -10,10 +10,13 @@ namespace StealthDesk.Web.Client.Tests;
 internal sealed class FakeApi : HttpMessageHandler
 {
   private readonly Lock _gate = new();
-  private readonly Queue<HttpResponseMessage> _ready = new();
+  private readonly Queue<object> _ready = new(); // each item is an HttpResponseMessage or an Exception to throw
   private TaskCompletionSource<HttpResponseMessage>? _waiting;
 
   public void Respond(HttpStatusCode status) => Send(new HttpResponseMessage(status));
+
+  /// <summary>Makes the next request throw, e.g. a <see cref="TaskCanceledException"/> like a client timeout.</summary>
+  public void Fail(Exception error) => Send(error);
 
   public void Respond<T>(HttpStatusCode status, T body) =>
     Send(new HttpResponseMessage(status) { Content = JsonContent.Create(body) });
@@ -48,9 +51,11 @@ internal sealed class FakeApi : HttpMessageHandler
     _bodies.Enqueue(request.Content?.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult() ?? string.Empty);
     lock (_gate)
     {
-      if (_ready.TryDequeue(out var response))
+      if (_ready.TryDequeue(out var next))
       {
-        return Task.FromResult(response);
+        return next is Exception error
+          ? Task.FromException<HttpResponseMessage>(error)
+          : Task.FromResult((HttpResponseMessage)next);
       }
 
       _waiting = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -58,7 +63,7 @@ internal sealed class FakeApi : HttpMessageHandler
     }
   }
 
-  private void Send(HttpResponseMessage response)
+  private void Send(object response) // an HttpResponseMessage or an Exception
   {
     TaskCompletionSource<HttpResponseMessage>? waiting;
     lock (_gate)
@@ -68,9 +73,17 @@ internal sealed class FakeApi : HttpMessageHandler
       if (waiting is null)
       {
         _ready.Enqueue(response);
+        return;
       }
     }
 
-    waiting?.SetResult(response);
+    if (response is Exception error)
+    {
+      waiting.SetException(error);
+    }
+    else
+    {
+      waiting.SetResult((HttpResponseMessage)response);
+    }
   }
 }
