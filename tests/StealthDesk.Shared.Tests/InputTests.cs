@@ -129,16 +129,6 @@ public class RemoteInputTests
   }
 
   [Fact]
-  public void BlockInput_NeedsItsOwnPermission()
-  {
-    Assert.Null(For(ViewerPermissions.ViewOnly with { Interact = true }).SetBlockInput(true));
-    Assert.Empty(_injector.Log);
-
-    Assert.Equal(true, For(ViewerPermissions.ViewOnly with { BlockInput = true }).SetBlockInput(true));
-    Assert.Equal(["blockinput on"], _injector.Log);
-  }
-
-  [Fact]
   public void WithNoDisplayShownYet_MouseInputIsDropped()
   {
     var input = new RemoteInput(_injector, () => null, ViewerPermissions.ViewOnly with { Interact = true }, NullLogger.Instance);

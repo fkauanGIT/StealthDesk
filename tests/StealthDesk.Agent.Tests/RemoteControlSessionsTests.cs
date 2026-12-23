@@ -190,6 +190,41 @@ public sealed class RemoteControlSessionsTests : IAsyncDisposable
   }
 
   [Fact]
+  public async Task EndingOneSession_KeepsAnothersPrivacyScreenAndInputBlock()
+  {
+    var a = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    var b = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    var (relayA, deviceA) = await SocketPairAsync();
+    var (relayB, deviceB) = await SocketPairAsync();
+    var devices = new Queue<WebSocket>([deviceA, deviceB]);
+    var sessions = Create((address, _) => { _joined.Enqueue(address); return Task.FromResult(devices.Dequeue()); });
+
+    // Session A turns the privacy screen and input block on.
+    var fullControl = new ViewerPermissions(Interact: true, UseSecureScreens: false, SendCtrlAltDel: false, ReadClipboard: false, WriteClipboard: false, BlockInput: true);
+    sessions.Start(Request(notify: false, fullControl) with { RelaySessionId = a });
+    var viewerA = new RelayStream(relayA, TimeProvider.System, NullLogger.Instance);
+    _ = viewerA.RunAsync((_, _) => Task.CompletedTask, _lifetime.ApplicationStopping);
+    await viewerA.SendAsync(StreamMessageType.PrivacyScreen, new PrivacyScreen(true), Token);
+    await viewerA.SendAsync(StreamMessageType.BlockInput, new BlockInput(true), Token);
+    Assert.True(await Wait.UntilAsync(() => _privacyScreen.Calls.Contains(true) && _input.BlockInputCalls.Contains(true)));
+
+    // A view-only session B joins the same desktop, then leaves.
+    sessions.Start(Request(notify: false, ViewerPermissions.ViewOnly) with { RelaySessionId = b });
+    var sessionB = sessions.Running.Single(x => x.Id == b);
+    var viewerB = new RelayStream(relayB, TimeProvider.System, NullLogger.Instance);
+    _ = viewerB.RunAsync((_, _) => Task.CompletedTask, _lifetime.ApplicationStopping);
+    Assert.True(await Wait.UntilAsync(() => _joined.Count == 2));
+    await relayB.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "The other end left.", Token);
+    await sessionB.Ended.WaitAsync(TimeSpan.FromSeconds(5), Token);
+    await Task.Delay(300, Token);
+
+    // B left, but A still holds both: nothing was ever turned off, and A's session is still running.
+    Assert.DoesNotContain(false, _privacyScreen.Calls);
+    Assert.DoesNotContain(false, _input.BlockInputCalls);
+    Assert.Contains(sessions.Running, x => x.Id == a);
+  }
+
+  [Fact]
   public async Task AMalformedMessage_EndsTheSession_AndStopsTheCaptureLoops()
   {
     var screen = new CountingScreen();
