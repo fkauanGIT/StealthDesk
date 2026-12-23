@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
@@ -191,8 +192,53 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
     }
   }
 
+  // Characters Windows refuses in a name. Path separators are left out on purpose: a name may still carry them, as
+  // PrepareUpload documents, so a write can land wherever the agent's account could reach anyway. A ':' is in,
+  // though: it opens an alternate data stream, so the upload would "succeed" under a name nobody asked for.
+  private static readonly SearchValues<char> InvalidNameChars = SearchValues.Create("<>:\"|?*");
+
+  // Device names Windows reserves, with or without an extension (CON, CON.txt). Matched without case.
+  private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+  {
+    "CON", "PRN", "AUX", "NUL",
+    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+  };
+
+  // Refuses a file or folder name Windows can't store faithfully, before anything is written. Enforced here whatever
+  // OS the check runs on, since the agent writes to Windows.
+  private static string? NameError(string name)
+  {
+    if (string.IsNullOrWhiteSpace(name))
+    {
+      return "The name is empty.";
+    }
+
+    if (name.AsSpan().ContainsAny(InvalidNameChars) || name.AsSpan().ContainsAnyInRange('\0', '\u001f'))
+    {
+      return "The name can't contain any of < > : \" | ? * or control characters.";
+    }
+
+    if (name.EndsWith(' ') || name.EndsWith('.'))
+    {
+      return "The name can't end with a space or a dot.";
+    }
+
+    if (ReservedNames.Contains(Path.GetFileNameWithoutExtension(name)))
+    {
+      return "That name is reserved by Windows.";
+    }
+
+    return null;
+  }
+
   public PreparedUpload PrepareUpload(string directoryPath, string fileName, bool overwrite)
   {
+    if (NameError(fileName) is { } nameError)
+    {
+      return PreparedUpload.Refuse(nameError);
+    }
+
     if (!Directory.Exists(directoryPath))
     {
       return PreparedUpload.Refuse("The destination folder doesn't exist.");
@@ -256,6 +302,11 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
 
   public CreateDirectoryResult CreateDirectory(string directoryPath, string name)
   {
+    if (NameError(name) is { } nameError)
+    {
+      return CreateDirectoryResult.Refuse(nameError);
+    }
+
     if (!Directory.Exists(directoryPath))
     {
       return CreateDirectoryResult.Refuse("The destination folder doesn't exist.");

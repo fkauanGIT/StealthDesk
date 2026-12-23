@@ -137,6 +137,25 @@ public class FileManagerPageTests : BunitContext
   }
 
   [Fact]
+  public void AnUploadTheDeviceRefuses_ShowsTheDevicesOwnReason_NotAGuessFromTheStatus()
+  {
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: true));
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("input[type=file]")));
+
+    // The device refused the upload: the server relays its reason as a 409 ProblemDetails, which the page shows
+    // verbatim instead of the old fixed "a file with that name already exists" it guessed from the status.
+    _api.Respond(HttpStatusCode.Conflict, new { detail = "That name is reserved by Windows." });
+    page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("hi", "whatever.txt"));
+
+    page.WaitForAssertion(() => Assert.Contains("That name is reserved by Windows.", page.Markup));
+    Assert.DoesNotContain("a file with that name already exists", page.Markup.ToLowerInvariant());
+  }
+
+  [Fact]
   public void TheNewFolderButton_ShowsOnlyWithTheUploadPermission()
   {
     _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: false));
@@ -169,6 +188,25 @@ public class FileManagerPageTests : BunitContext
     page.WaitForAssertion(() => Assert.Contains("Reports", page.Markup));
     Assert.Contains(_api.Requests, x =>
       x.StartsWith("POST", StringComparison.Ordinal) && x.Contains("/files/directories") && x.Contains(Uri.EscapeDataString("Reports")));
+  }
+
+  [Fact]
+  public void CreatingAFolderTheDeviceRefuses_ShowsTheDevicesOwnReason_NotAGuessFromTheStatus()
+  {
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: true));
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.Contains("New folder", page.Markup));
+    page.FindAll("button").Single(x => x.TextContent.Trim() == "New folder").Click();
+    page.Find("#new-folder-name").Input("CON");
+
+    _api.Respond(HttpStatusCode.Conflict, new { detail = "That name is reserved by Windows." });
+    page.FindAll("button").Single(x => x.TextContent.Trim() == "Create").Click();
+
+    page.WaitForAssertion(() => Assert.Contains("That name is reserved by Windows.", page.Markup));
+    Assert.DoesNotContain("already exists, or the folder", page.Markup);
   }
 
   [Fact]

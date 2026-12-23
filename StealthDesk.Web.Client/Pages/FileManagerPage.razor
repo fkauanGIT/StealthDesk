@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @implements IDisposable
 @using System.Net
+@using System.Net.Http.Json
 @using System.Text.Json
 @inject DeviceStore Store
 @inject HttpClient Http
@@ -238,7 +239,8 @@ else
             }
             else
             {
-                uploadError = response.StatusCode switch
+                // Prefer the device's own reason (an invalid name, a full disk) over a message guessed from the status.
+                uploadError = await ProblemDetailAsync(response) ?? response.StatusCode switch
                 {
                     HttpStatusCode.Conflict => "A file with that name already exists.",
                     HttpStatusCode.RequestEntityTooLarge => "The file is larger than the server allows.",
@@ -261,6 +263,22 @@ else
             StateHasChanged();
         }
     }
+
+    // The reason the server put in a ProblemDetails body, if it sent one; null for a plain status with no body.
+    private static async Task<string?> ProblemDetailAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ProblemDetail>();
+            return string.IsNullOrWhiteSpace(problem?.Detail) ? null : problem.Detail;
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or HttpRequestException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record ProblemDetail(string? Detail);
 
     private void CloseNewFolderDialog()
     {
@@ -289,7 +307,8 @@ else
             }
             else
             {
-                newFolderError = response.StatusCode switch
+                // Prefer the device's own reason (a reserved or invalid name, the folder gone) over a guessed message.
+                newFolderError = await ProblemDetailAsync(response) ?? response.StatusCode switch
                 {
                     HttpStatusCode.Conflict => "Something with that name already exists, or the folder couldn't be created.",
                     HttpStatusCode.NotFound => "The device went offline, or you may not create folders here.",
