@@ -338,6 +338,18 @@ public class RemoteControlPageTests : BunitContext
     page.WaitForAssertion(() => Assert.Contains("The other end left.", page.Markup));
   }
 
+  [Fact]
+  public async Task WhenTheRelayRefusesTheViewer_ThePageSaysSo_InsteadOfLettingTheExceptionEscape()
+  {
+    _remote.StartThrows = true;
+    await LoadAsync(_device);
+
+    var page = Render<RemoteControlPage>(x => x.Add(p => p.Id, _device.Id));
+
+    page.WaitForAssertion(() => Assert.Contains("Couldn't connect", page.Markup));
+    Assert.False(_remote.Started);
+  }
+
   private Task LoadAsync(DeviceSummary device)
   {
     _api.RespondWith(new[] { device });

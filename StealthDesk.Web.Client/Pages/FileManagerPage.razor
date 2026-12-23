@@ -5,6 +5,7 @@
 @using System.Text.Json
 @inject DeviceStore Store
 @inject HttpClient Http
+@inject FileUploadClient Uploads
 @inject ILiveUpdates Live
 @inject IDeviceHub Hub
 
@@ -230,7 +231,7 @@ else
             var file = args.File;
             await using var stream = file.OpenReadStream(long.MaxValue);
             using var content = new StreamContent(stream);
-            using var response = await Http.PostAsync(Routes.DeviceFileUpload(Id, listing.Path, file.Name, overwrite: false), content);
+            using var response = await Uploads.Client.PostAsync(Routes.DeviceFileUpload(Id, listing.Path, file.Name, overwrite: false), content);
             if (response.IsSuccessStatusCode)
             {
                 await LoadAsync(listing.Path);
@@ -245,6 +246,10 @@ else
                     _ => "Could not upload the file.",
                 };
             }
+        }
+        catch (OperationCanceledException)
+        {
+            uploadError = "The upload took too long or was interrupted. Check the connection and try again.";
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {

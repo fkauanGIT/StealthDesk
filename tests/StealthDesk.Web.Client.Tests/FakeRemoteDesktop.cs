@@ -25,6 +25,9 @@ internal sealed class FakeRemoteDesktop : IRemoteDesktopConnection, IRemoteDeskt
 
     public bool Started { get; private set; }
 
+    /// <summary>When set, <see cref="StartAsync"/> throws, as the real relay does when it refuses the viewer.</summary>
+    public bool StartThrows { get; set; }
+
     public IRemoteDesktopConnection Create(Uri server, RemoteControlTicket ticket)
     {
         Server = server;
@@ -34,6 +37,11 @@ internal sealed class FakeRemoteDesktop : IRemoteDesktopConnection, IRemoteDeskt
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        if (StartThrows)
+        {
+            throw new InvalidOperationException("The relay refused the viewer.");
+        }
+
         Started = true;
         return Task.CompletedTask;
     }

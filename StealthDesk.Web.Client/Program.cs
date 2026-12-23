@@ -14,6 +14,10 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
+// Uploads get their own client with no timeout: a large file over a slow link must not be aborted after 100 seconds.
+builder.Services.AddScoped(sp => new StealthDesk.Web.Client.Devices.FileUploadClient(
+  new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress), Timeout = Timeout.InfiniteTimeSpan }));
+
 builder.Services.AddStealthDeskAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AccountApi>();
