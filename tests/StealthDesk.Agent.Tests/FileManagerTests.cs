@@ -79,6 +79,45 @@ public class FileManagerTests : IDisposable
     Assert.Single(Directory.GetFiles(_root)); // the file that appeared; no leftover temporary file
   }
 
+  [Theory]
+  [InlineData("a?b.txt")]       // '?' is invalid on Windows; comes from a macOS or Linux browser
+  [InlineData("notes 10:30.txt")] // ':' would open an alternate data stream, writing to "notes 10" instead
+  [InlineData("a|b.txt")]
+  [InlineData("CON")]            // a reserved device name
+  [InlineData("con.txt")]        // reserved even with an extension, and without regard to case
+  [InlineData("trailing ")]      // a trailing space Windows would silently drop
+  [InlineData("trailing.")]      // a trailing dot Windows would silently drop
+  public void PrepareUpload_RefusesANameWindowsCantStore_WithAMessage(string fileName)
+  {
+    var prepared = _files.PrepareUpload(_root, fileName, overwrite: false);
+
+    Assert.False(prepared.Accepted);
+    Assert.False(string.IsNullOrWhiteSpace(prepared.Error));
+  }
+
+  [Fact]
+  public void PrepareUpload_AcceptsAnOrdinaryName()
+  {
+    var prepared = _files.PrepareUpload(_root, "report 2026.txt", overwrite: false);
+
+    Assert.True(prepared.Accepted);
+    Assert.Equal(Path.Combine(_root, "report 2026.txt"), prepared.TargetPath);
+  }
+
+  // The exact validation message proves the name was refused up front, not by the OS failing to create it (which
+  // gives a vague "couldn't create the folder" and, for a reserved name like NUL, may not fail at all).
+  [Theory]
+  [InlineData("bad?name", "The name can't contain any of < > : \" | ? * or control characters.")]
+  [InlineData("NUL", "That name is reserved by Windows.")]
+  public void CreateDirectory_RefusesANameWindowsCantStore_UpFront_WithAClearMessage(string name, string expectedError)
+  {
+    var result = _files.CreateDirectory(_root, name);
+
+    Assert.False(result.Accepted);
+    Assert.Equal(expectedError, result.Error);
+    Assert.Empty(Directory.GetDirectories(_root));
+  }
+
   private static async IAsyncEnumerable<byte[]> Chunks(params byte[][] chunks)
   {
     foreach (var chunk in chunks)

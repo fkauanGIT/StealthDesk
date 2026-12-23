@@ -221,15 +221,22 @@ public static class DeviceEndpoints
         return Results.Problem(accepted.Error, statusCode: StatusCodes.Status409Conflict);
       }
 
-      // Every byte is through (or the body failed) by the time this returns; what's left is for the agent to
-      // finish writing them to disk and say so.
-      await pump;
-
+      // The agent may report a failure (a bad name, a full disk, access denied) without ever pulling the whole body.
+      // Wait for the body pump or the agent's outcome, whichever comes first: if the agent reports first, return that
+      // at once instead of waiting on a pump a full channel has blocked until the browser gives up. Disposing the
+      // transfer at the end of this scope cancels any write still blocked in the pump.
       using var reportWait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
       reportWait.CancelAfter(gatewayOptions.Value.AgentCallTimeout);
       try
       {
-        var error = await transfer.Outcome.WaitAsync(reportWait.Token);
+        var outcome = transfer.Outcome;
+        if (await Task.WhenAny(pump, outcome) == pump)
+        {
+          // Every byte is through (or the body failed); let the agent finish writing to disk and report.
+          await outcome.WaitAsync(reportWait.Token);
+        }
+
+        var error = await outcome;
         return error is null ? Results.Ok() : Results.Problem(error, statusCode: StatusCodes.Status502BadGateway);
       }
       catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

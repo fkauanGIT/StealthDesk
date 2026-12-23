@@ -247,6 +247,30 @@ public class FileManagerEndpointTests
   }
 
   [Fact]
+  public async Task Upload_WhenTheAgentStopsPullingAndReportsAnError_EndsPromptly_WithThatError()
+  {
+    using var server = await ServerHost.OnPostgresAsync();
+    // The agent accepts, never pulls the body, and reports a failure. The pump fills the sink's bounded channel
+    // (capacity 8) and would block the request until the browser gives up if the server awaited it instead of the
+    // agent's outcome.
+    var callbacks = new FileUploadAgent { Pull = false, Failure = "The device couldn't save the file." };
+    await using var agent = await TestAgent.ConnectAsync(server, callbacks: callbacks);
+    callbacks.Channel = agent.Channel;
+    var deviceId = Guid.NewGuid();
+    Assert.True((await agent.ReportAsync(TestAgent.Report(deviceId))).Accepted);
+    var client = await ClientForAsync(server, "tech-ul6@example.com", (server, user) =>
+      TestPermissions.AssignAsync(server, user, PermissionNames.DeviceFileManagerWrite, PermissionScopeKind.Tenant, user.TenantId));
+    var content = RandomNumberGenerator.GetBytes(2_000_000); // well past the channel's ~512 KB, so the pump blocks
+
+    var post = client.PostAsync(Routes.DeviceFileUpload(deviceId, @"C:\", "a.txt", overwrite: false), new ByteArrayContent(content), Cancel);
+    var completed = await Task.WhenAny(post, Task.Delay(TimeSpan.FromSeconds(10), Cancel));
+    Assert.Same(post, completed); // it returned rather than hanging
+
+    var response = await post;
+    Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+  }
+
+  [Fact]
   public async Task Upload_WhenTheAgentNeverReportsBack_IsGatewayTimeout()
   {
     using var server = (await ServerHost.OnPostgresAsync()).With("Gateway:AgentCallTimeout", "00:00:01");
@@ -424,6 +448,10 @@ public class FileManagerEndpointTests
     /// <summary>False skips reporting back at all, as if the agent died mid-upload.</summary>
     public bool ReportBack { get; set; } = true;
 
+    /// <summary>False makes the agent accept but never pull the body, then report, like a device that fails up front
+    /// (a bad name, a full disk, access denied) with the whole upload still queued behind it.</summary>
+    public bool Pull { get; set; } = true;
+
     public string? DirectoryPath { get; private set; }
 
     public string? FileName { get; private set; }
@@ -441,13 +469,17 @@ public class FileManagerEndpointTests
 
     private async Task ReceiveAsync(Guid transferId)
     {
-      using var buffer = new MemoryStream();
-      await foreach (var chunk in Channel!.Server.ReadUploadChunks(transferId, CancellationToken.None))
+      if (Pull)
       {
-        buffer.Write(chunk);
+        using var buffer = new MemoryStream();
+        await foreach (var chunk in Channel!.Server.ReadUploadChunks(transferId, CancellationToken.None))
+        {
+          buffer.Write(chunk);
+        }
+
+        Received = buffer.ToArray();
       }
 
-      Received = buffer.ToArray();
       if (ReportBack)
       {
         await Channel!.Server.ReportUploadResult(transferId, Failure);
