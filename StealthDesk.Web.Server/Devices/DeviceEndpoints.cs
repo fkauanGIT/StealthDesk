@@ -131,12 +131,20 @@ public static class DeviceEndpoints
       logger.LogInformation(
         "Download agent reply for {TransferId}: accepted={Accepted}, exists={Exists}, size={Size}, error={Error}.",
         transferId, info.Accepted, info.Value?.Exists, info.Value?.SizeBytes, info.Error);
-      if (!info.Accepted || !info.Value!.Exists)
+      if (!info.Accepted)
+      {
+        // The agent refused the call or didn't answer in time; that's a gateway problem, not a missing file. (A 404
+        // here used to be indistinguishable from a real not-found, and a slow folder zip looked like one.)
+        return Results.StatusCode(StatusCodes.Status502BadGateway);
+      }
+
+      if (!info.Value!.Exists)
       {
         return Results.NotFound();
       }
 
-      if (info.Value.SizeBytes > options.Value.MaxDownloadSizeBytes)
+      var limit = options.Value.MaxDownloadSizeBytes;
+      if (info.Value.SizeBytes is long knownSize && knownSize > limit)
       {
         return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
       }
@@ -146,10 +154,30 @@ public static class DeviceEndpoints
       response.Headers.ContentDisposition =
         new ContentDispositionHeaderValue("attachment") { FileNameStar = info.Value.FileName }.ToString();
 
+      // A folder's zip has no size up front, so the limit is enforced as the bytes stream. Checked before each write:
+      // the first chunk over the limit can still answer 413; once the response has started, the stream is just cut,
+      // and disposing the transfer stops the device zipping any further.
+      var enforceWhileStreaming = info.Value.SizeBytes is null;
+      var streamed = 0L;
       try
       {
         await foreach (var chunk in transfer.ReadChunks(cancellationToken))
         {
+          if (enforceWhileStreaming)
+          {
+            streamed += chunk.Length;
+            if (streamed > limit)
+            {
+              if (!response.HasStarted)
+              {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+              }
+
+              logger.LogWarning("Download {TransferId} passed the size limit mid-stream; cutting it off.", transferId);
+              break;
+            }
+          }
+
           await response.Body.WriteAsync(chunk, cancellationToken);
         }
       }

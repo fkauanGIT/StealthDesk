@@ -166,6 +166,65 @@ public class FileManagerEndpointTests
   }
 
   [Fact]
+  public async Task Download_WhenTheAgentRefusesTheCall_IsBadGateway_NotNotFound()
+  {
+    // A refused or timed-out agent call (e.g. a folder that once took too long to zip) must not look like a missing
+    // file; it's a gateway problem.
+    using var server = ServerHost.InMemory();
+    await using var agent = await TestAgent.ConnectAsync(server, callbacks: new RefusingAgent());
+    var deviceId = Guid.NewGuid();
+    Assert.True((await agent.ReportAsync(TestAgent.Report(deviceId))).Accepted);
+    var client = await ClientForAsync(server, "tech-dl5@example.com", (server, user) =>
+      TestPermissions.AssignAsync(server, user, PermissionNames.DeviceFileManagerRead, PermissionScopeKind.Tenant, user.TenantId));
+
+    var response = await client.GetAsync(Routes.DeviceFileDownload(deviceId, @"C:\Videos"), Cancel);
+
+    Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+  }
+
+  [Fact]
+  public async Task Download_AFolderWhoseSizeIsntKnown_StreamsUnderTheLimit()
+  {
+    // A folder is answered with an unknown size and its zip streams on the fly; under the limit it downloads, rather
+    // than 404-ing as it did when a slow zip timed the agent call out.
+    using var server = ServerHost.InMemory();
+    var content = RandomNumberGenerator.GetBytes(50_000);
+    var callbacks = new FileDownloadAgent(content, "Videos.zip", unknownSize: true);
+    await using var agent = await TestAgent.ConnectAsync(server, callbacks: callbacks);
+    callbacks.Channel = agent.Channel;
+    var deviceId = Guid.NewGuid();
+    Assert.True((await agent.ReportAsync(TestAgent.Report(deviceId))).Accepted);
+    var client = await ClientForAsync(server, "tech-dl6@example.com", (server, user) =>
+      TestPermissions.AssignAsync(server, user, PermissionNames.DeviceFileManagerRead, PermissionScopeKind.Tenant, user.TenantId));
+
+    var response = await client.GetAsync(Routes.DeviceFileDownload(deviceId, @"C:\Videos"), Cancel);
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    Assert.Contains("Videos.zip", response.Content.Headers.ContentDisposition?.ToString());
+    Assert.Equal(content, await response.Content.ReadAsByteArrayAsync(Cancel));
+  }
+
+  [Fact]
+  public async Task Download_AFolderWhoseSizeIsntKnown_OverTheLimit_IsTooLarge()
+  {
+    // The size isn't known up front, so the limit is enforced as the bytes stream: the first over-limit chunk still
+    // answers 413, before any byte reaches the browser.
+    using var server = ServerHost.InMemory().With("FileManager:MaxDownloadSizeBytes", "2");
+    var content = RandomNumberGenerator.GetBytes(100);
+    var callbacks = new FileDownloadAgent(content, "Videos.zip", unknownSize: true);
+    await using var agent = await TestAgent.ConnectAsync(server, callbacks: callbacks);
+    callbacks.Channel = agent.Channel;
+    var deviceId = Guid.NewGuid();
+    Assert.True((await agent.ReportAsync(TestAgent.Report(deviceId))).Accepted);
+    var client = await ClientForAsync(server, "tech-dl7@example.com", (server, user) =>
+      TestPermissions.AssignAsync(server, user, PermissionNames.DeviceFileManagerRead, PermissionScopeKind.Tenant, user.TenantId));
+
+    var response = await client.GetAsync(Routes.DeviceFileDownload(deviceId, @"C:\Videos"), Cancel);
+
+    Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+  }
+
+  [Fact]
   public async Task Upload_WithoutThePermission_IsNotFound()
   {
     using var server = await ServerHost.OnPostgresAsync();
@@ -396,7 +455,7 @@ public class FileManagerEndpointTests
   /// An agent that answers a file download with the given bytes under the given name, split into two chunks sent
   /// over its real channel; <paramref name="content"/> null answers "doesn't exist" and sends nothing.
   /// </summary>
-  private sealed class FileDownloadAgent(byte[]? content, string fileName, int chunkCount = 2) : RefusingAgent
+  private sealed class FileDownloadAgent(byte[]? content, string fileName, int chunkCount = 2, bool unknownSize = false) : RefusingAgent
   {
     /// <summary>Set after the test agent connects: the callbacks exist before its channel does.</summary>
     public IRealtimeChannel<IAgentGateway>? Channel { get; set; }
@@ -408,11 +467,13 @@ public class FileManagerEndpointTests
     {
       if (content is null)
       {
-        return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(Exists: false, string.Empty, 0)));
+        return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(Exists: false, string.Empty, null)));
       }
 
       Sent = Channel!.Server.SendFileChunks(transferId, Chunks(content, chunkCount));
-      return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(Exists: true, fileName, content.Length)));
+      // unknownSize models a folder the agent zips on the fly: size null, enforced by the server as the bytes stream.
+      long? size = unknownSize ? null : content.Length;
+      return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(Exists: true, fileName, size)));
     }
 
     private static async IAsyncEnumerable<byte[]> Chunks(byte[] content, int chunkCount)

@@ -209,7 +209,7 @@ public class AgentCallbacksTests
   }
 
   [Fact]
-  public async Task TheAgentsCallbacks_DownloadsAFolder_AsAZip_AndDeletesTheTempFileAfter()
+  public async Task TheAgentsCallbacks_DownloadsAFolder_AsAZip_StreamedWithoutStagingItOnDisk()
   {
     var channel = new FakeChannel();
     await using var services = Build(channel, out var dataRoot);
@@ -222,22 +222,21 @@ public class AgentCallbacksTests
       await File.WriteAllTextAsync(Path.Combine(folderPath, "sub", "b.txt"), "there", Cancel);
       var transferId = Guid.NewGuid();
       var tempDir = Path.GetTempPath();
-      var tempZipsBefore = Directory.EnumerateFiles(tempDir, "stealthdesk-download-*.zip").ToList();
+      var tempZipsBefore = Directory.EnumerateFiles(tempDir, "stealthdesk-download-*.zip").Count();
 
       var reply = await services.GetRequiredService<IAgentCallbacks>().StartFileDownload(transferId, folderPath, Cancel);
 
       Assert.True(reply.Accepted, reply.Error);
       Assert.True(reply.Value!.Exists);
       Assert.Equal("reports.zip", reply.Value.FileName);
-      Assert.True(reply.Value.SizeBytes > 0);
+      Assert.Null(reply.Value.SizeBytes); // not known up front: the zip is built as it streams
       await UntilAsync(channel, () => channel.FileChunks.Any(x => x.TransferId == transferId));
       var sent = channel.FileChunks.Single(x => x.TransferId == transferId);
       using var zip = new ZipArchive(new MemoryStream(sent.Bytes), ZipArchiveMode.Read);
       Assert.Equal(["a.txt", "sub/b.txt"], zip.Entries.Select(x => x.FullName).OrderBy(x => x));
 
-      // Cleaned up rather than left behind: this is a temp file nobody else will ever read. Polled rather than
-      // checked once: the delete happens right after SendFileChunks returns, not necessarily before this line runs.
-      await UntilAsync(channel, () => Directory.EnumerateFiles(tempDir, "stealthdesk-download-*.zip").Count() == tempZipsBefore.Count);
+      // No temp zip was ever staged on the device: it's zipped straight into the chunk stream.
+      Assert.Equal(tempZipsBefore, Directory.EnumerateFiles(tempDir, "stealthdesk-download-*.zip").Count());
     }
     finally
     {
