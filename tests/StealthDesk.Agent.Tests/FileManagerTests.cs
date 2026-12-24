@@ -142,23 +142,44 @@ public class FileManagerTests : IDisposable
     // Held with no sharing at all, so even a shared-read open can't touch it.
     await using var exclusive = new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-    var prepared = _files.PrepareDownload(_root); // a directory → a zip
+    var names = EntryNames(await Collect(_files.ZipDirectory(_root, Cancel)));
+
+    Assert.Contains("good.txt", names);
+    Assert.DoesNotContain("locked.bin", names);
+  }
+
+  [Fact]
+  public void PrepareDownload_OnAFolder_AnswersWithoutBuildingAZip()
+  {
+    File.WriteAllText(Path.Combine(_root, "a.txt"), "one");
+    File.WriteAllText(Path.Combine(_root, "b.txt"), "two");
+
+    var prepared = _files.PrepareDownload(_root);
 
     Assert.True(prepared.Exists);
-    try
-    {
-      using var zip = ZipFile.OpenRead(prepared.SourcePath);
-      var names = zip.Entries.Select(x => x.FullName).ToList();
-      Assert.Contains("good.txt", names);
-      Assert.DoesNotContain("locked.bin", names);
-    }
-    finally
-    {
-      if (prepared.IsTemporary)
-      {
-        File.Delete(prepared.SourcePath);
-      }
-    }
+    Assert.True(prepared.IsDirectory);
+    Assert.Null(prepared.SizeBytes); // not known: the zip doesn't exist yet
+    Assert.EndsWith(".zip", prepared.FileName);
+    Assert.Equal(_root, prepared.SourcePath); // the folder itself, not a staged temp zip built up front
+  }
+
+  [Fact]
+  public async Task ZipDirectory_StreamsAFolderIncludingNestedFiles()
+  {
+    await File.WriteAllTextAsync(Path.Combine(_root, "top.txt"), "top", Cancel);
+    var nested = Directory.CreateDirectory(Path.Combine(_root, "sub")).FullName;
+    await File.WriteAllTextAsync(Path.Combine(nested, "inner.txt"), "inner", Cancel);
+
+    var names = EntryNames(await Collect(_files.ZipDirectory(_root, Cancel)));
+
+    Assert.Contains("top.txt", names);
+    Assert.Contains("sub/inner.txt", names);
+  }
+
+  private static List<string> EntryNames(byte[] zipBytes)
+  {
+    using var zip = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
+    return zip.Entries.Select(x => x.FullName).ToList();
   }
 
   private static async Task<byte[]> Collect(IAsyncEnumerable<byte[]> chunks)

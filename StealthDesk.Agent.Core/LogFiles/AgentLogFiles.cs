@@ -42,7 +42,7 @@ public sealed class AgentLogFiles(IAgentPaths paths) : ILogFiles
     }
 
     var file = new FileInfo(path);
-    return new PreparedDownload(true, file.Name, file.Length, path, IsTemporary: false);
+    return new PreparedDownload(true, file.Name, file.Length, path, IsDirectory: false);
   }
 
   public async IAsyncEnumerable<byte[]> ReadFile(string path, [EnumeratorCancellation] CancellationToken cancellationToken)

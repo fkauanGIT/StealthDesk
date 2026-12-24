@@ -77,41 +77,28 @@ public sealed class AgentCallbacks(
     var prepared = files.PrepareDownload(path);
     if (prepared.Exists)
     {
-      // Not awaited: the bytes race the answer over a separate hub call, matched by transferId.
-      _ = SendFileAsync(transferId, prepared, files.ReadFile);
+      // Not awaited: the bytes race the answer over a separate hub call, matched by transferId. A folder is zipped
+      // on the fly as the bytes are pulled; a plain file is read as-is. Neither blocks this answer.
+      var chunks = prepared.IsDirectory
+        ? files.ZipDirectory(prepared.SourcePath, CancellationToken.None)
+        : files.ReadFile(prepared.SourcePath, CancellationToken.None);
+      _ = SendFileAsync(transferId, prepared.SourcePath, chunks);
     }
 
     return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(prepared.Exists, prepared.FileName, prepared.SizeBytes)));
   }
 
-  private async Task SendFileAsync(Guid transferId, PreparedDownload prepared, Func<string, CancellationToken, IAsyncEnumerable<byte[]>> readFile)
+  private async Task SendFileAsync(Guid transferId, string sourcePath, IAsyncEnumerable<byte[]> chunks)
   {
     try
     {
-      await channel.Server.SendFileChunks(transferId, readFile(prepared.SourcePath, CancellationToken.None));
+      // SignalR cancels this enumeration once the server stops reading (the download finished, was refused, or hit
+      // the size limit); that's how a folder's on-the-fly zip stops building. Nothing is staged on disk to clean up.
+      await channel.Server.SendFileChunks(transferId, chunks);
     }
     catch (Exception ex)
     {
-      logger.LogWarning(ex, "Failed to send file {Path} for transfer {TransferId}.", prepared.SourcePath, transferId);
-    }
-    finally
-    {
-      if (prepared.IsTemporary)
-      {
-        TryDeleteTempFile(prepared.SourcePath);
-      }
-    }
-  }
-
-  private void TryDeleteTempFile(string path)
-  {
-    try
-    {
-      File.Delete(path);
-    }
-    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-    {
-      logger.LogDebug(ex, "Couldn't delete the temporary download file {Path}.", path);
+      logger.LogWarning(ex, "Failed to send {Path} for transfer {TransferId}.", sourcePath, transferId);
     }
   }
 
@@ -186,7 +173,7 @@ public sealed class AgentCallbacks(
       // Not awaited: the bytes race the answer over a separate hub call, matched by transferId, the same as a
       // file manager download. Reads with logs.ReadFile, not files.ReadFile: today's file is still open for the
       // agent's own logger to append to, which only the more permissive sharing that one opens with tolerates.
-      _ = SendFileAsync(transferId, prepared, logs.ReadFile);
+      _ = SendFileAsync(transferId, prepared.SourcePath, logs.ReadFile(prepared.SourcePath, CancellationToken.None));
     }
 
     return Task.FromResult(GatewayReply.Accept(new FileDownloadInfo(prepared.Exists, prepared.FileName, prepared.SizeBytes)));

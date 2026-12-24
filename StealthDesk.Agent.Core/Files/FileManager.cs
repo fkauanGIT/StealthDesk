@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Compression;
+using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using StealthDesk.Contracts.Devices;
@@ -7,13 +8,14 @@ using StealthDesk.Contracts.Devices;
 namespace StealthDesk.Agent.Core.Files;
 
 /// <summary>
-/// What <see cref="IFileManager.PrepareDownload"/> resolved a path to send: a plain file as-is, or a folder zipped
-/// first into a temporary file that <paramref name="SourcePath"/> names. <paramref name="IsTemporary"/> tells the
-/// caller to delete <paramref name="SourcePath"/> once the bytes are sent; a plain file is never deleted.
+/// What <see cref="IFileManager.PrepareDownload"/> resolved a path to send. <paramref name="SourcePath"/> names a
+/// plain file to read as-is (<paramref name="IsDirectory"/> false, <paramref name="SizeBytes"/> its length), or a
+/// folder to zip on the fly (<paramref name="IsDirectory"/> true, <paramref name="SizeBytes"/> null because the zip
+/// doesn't exist yet). Nothing is written to a temporary file: a folder is zipped straight into the chunk stream.
 /// </summary>
-public sealed record PreparedDownload(bool Exists, string FileName, long SizeBytes, string SourcePath, bool IsTemporary)
+public sealed record PreparedDownload(bool Exists, string FileName, long? SizeBytes, string SourcePath, bool IsDirectory)
 {
-  public static readonly PreparedDownload NotFound = new(false, string.Empty, 0, string.Empty, false);
+  public static readonly PreparedDownload NotFound = new(false, string.Empty, null, string.Empty, false);
 }
 
 /// <summary>
@@ -49,14 +51,19 @@ public interface IFileManager
   DirectoryListing ListDirectory(string path);
 
   /// <summary>
-  /// Resolves <paramref name="path"/> for download: a file as-is, or a folder zipped into a temporary file first
-  /// (built right away, so its real size is known before any byte is sent). Not found, or a folder that couldn't
-  /// be zipped, answers <see cref="PreparedDownload.NotFound"/>.
+  /// Resolves <paramref name="path"/> for download: a plain file read as-is, or a folder to zip on the fly (its
+  /// size unknown until built). A path that doesn't exist answers <see cref="PreparedDownload.NotFound"/>.
   /// </summary>
   PreparedDownload PrepareDownload(string path);
 
   /// <summary>The file's bytes, read a chunk at a time rather than all into memory at once.</summary>
   IAsyncEnumerable<byte[]> ReadFile(string path, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// A folder zipped into chunks on the fly, nothing staged on disk. Reading stops — and the device stops zipping —
+  /// as soon as the caller stops pulling, so a download that's refused or over the size limit builds no further.
+  /// </summary>
+  IAsyncEnumerable<byte[]> ZipDirectory(string directoryPath, CancellationToken cancellationToken);
 
   /// <summary>
   /// Resolves where an upload named <paramref name="fileName"/> should land inside <paramref name="directoryPath"/>.
@@ -119,7 +126,10 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
   {
     if (Directory.Exists(path))
     {
-      return ZipDirectory(path);
+      // No zip is built yet: it's streamed on the fly by ZipDirectory, so a huge folder neither blocks this answer
+      // nor is written to the device's disk. The size isn't known until it's built, hence null.
+      var folderName = $"{new DirectoryInfo(path).Name}.zip";
+      return new PreparedDownload(true, folderName, SizeBytes: null, path, IsDirectory: true);
     }
 
     if (!File.Exists(path))
@@ -128,36 +138,67 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
     }
 
     var file = new FileInfo(path);
-    return new PreparedDownload(true, file.Name, file.Length, path, IsTemporary: false);
+    return new PreparedDownload(true, file.Name, file.Length, path, IsDirectory: false);
   }
 
-  private PreparedDownload ZipDirectory(string directoryPath)
+  // Zips a folder straight into the chunk stream: the zip is built as its bytes are pulled, never staged on disk.
+  // A Pipe gives backpressure, so the device zips no faster than the chunks are taken — once the reader stops
+  // (the download finished, was refused, or hit the size limit), the next write blocks then throws and zipping ends.
+  public async IAsyncEnumerable<byte[]> ZipDirectory(string directoryPath, [EnumeratorCancellation] CancellationToken cancellationToken)
   {
-    var zipPath = Path.Combine(Path.GetTempPath(), $"stealthdesk-download-{Guid.NewGuid()}.zip");
+    var pipe = new Pipe();
+    var writing = Task.Run(() => WriteZipAsync(pipe.Writer, directoryPath, cancellationToken), cancellationToken);
     try
     {
-      using (var zipStream = File.Create(zipPath))
-      using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create))
+      while (true)
       {
-        AddDirectoryToZip(archive, directoryPath, entryPrefix: string.Empty);
-      }
+        var result = await pipe.Reader.ReadAsync(cancellationToken);
+        foreach (var segment in result.Buffer)
+        {
+          if (segment.Length > 0)
+          {
+            yield return segment.ToArray();
+          }
+        }
 
-      var zipName = $"{new DirectoryInfo(directoryPath).Name}.zip";
-      var zipSize = new FileInfo(zipPath).Length;
-      return new PreparedDownload(true, zipName, zipSize, zipPath, IsTemporary: true);
+        pipe.Reader.AdvanceTo(result.Buffer.End);
+        if (result.IsCompleted)
+        {
+          break;
+        }
+      }
     }
-    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+    finally
     {
-      logger.LogDebug(ex, "Couldn't zip {Path}.", directoryPath);
-      TryDeleteTempZip(zipPath);
-      return PreparedDownload.NotFound;
+      await pipe.Reader.CompleteAsync();
+      await writing; // let the zipping task observe the completed reader and stop, surfacing any failure
     }
   }
 
-  private void AddDirectoryToZip(ZipArchive archive, string directoryPath, string entryPrefix)
+  private async Task WriteZipAsync(PipeWriter writer, string directoryPath, CancellationToken cancellationToken)
+  {
+    Exception? failure = null;
+    try
+    {
+      await using var stream = writer.AsStream();
+      using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+      AddDirectoryToZip(archive, directoryPath, entryPrefix: string.Empty, cancellationToken);
+    }
+    catch (Exception ex)
+    {
+      // The reader going away (download ended or limit passed) shows up here as a write failure; that's expected.
+      failure = ex;
+      logger.LogDebug(ex, "Stopped zipping {Path}.", directoryPath);
+    }
+
+    await writer.CompleteAsync(failure);
+  }
+
+  private void AddDirectoryToZip(ZipArchive archive, string directoryPath, string entryPrefix, CancellationToken cancellationToken)
   {
     foreach (var filePath in SafeEnumerate(() => Directory.EnumerateFiles(directoryPath), directoryPath))
     {
+      cancellationToken.ThrowIfCancellationRequested();
       if (IsReparsePoint(filePath))
       {
         continue; // a junction or symlink: don't follow it, and don't fail the whole zip over it
@@ -169,7 +210,7 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
         using var source = OpenSharedRead(filePath);
         var entry = archive.CreateEntry($"{entryPrefix}{Path.GetFileName(filePath)}", CompressionLevel.Fastest);
         using var target = entry.Open();
-        source.CopyTo(target);
+        source.CopyTo(target); // the Pipe's backpressure blocks this write until the chunks are pulled
       }
       catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
       {
@@ -180,12 +221,13 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
 
     foreach (var subdirectoryPath in SafeEnumerate(() => Directory.EnumerateDirectories(directoryPath), directoryPath))
     {
+      cancellationToken.ThrowIfCancellationRequested();
       if (IsReparsePoint(subdirectoryPath))
       {
         continue;
       }
 
-      AddDirectoryToZip(archive, subdirectoryPath, $"{entryPrefix}{Path.GetFileName(subdirectoryPath)}/");
+      AddDirectoryToZip(archive, subdirectoryPath, $"{entryPrefix}{Path.GetFileName(subdirectoryPath)}/", cancellationToken);
     }
   }
 
@@ -216,18 +258,6 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
     catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
     {
       return true; // can't even read its attributes: leave it out rather than risk a cycle or a throw
-    }
-  }
-
-  private void TryDeleteTempZip(string zipPath)
-  {
-    try
-    {
-      File.Delete(zipPath);
-    }
-    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-    {
-      logger.LogDebug(ex, "Couldn't delete the temporary zip {Path}.", zipPath);
     }
   }
 
