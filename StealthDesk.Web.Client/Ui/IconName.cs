@@ -29,4 +29,7 @@ public enum IconName
   Power,
   Wake,
   Logs,
+  Grid,
+  List,
+  Check,
 }

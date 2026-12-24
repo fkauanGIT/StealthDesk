@@ -21,6 +21,7 @@ public class HomeTests : BunitContext
     Services.AddSingleton(_api.CreateClient());
     Services.AddSingleton<DeviceStore>();
     Services.AddSingleton<StealthDesk.Web.Client.DeviceGroups.DeviceGroupApi>();
+    Services.AddSingleton<StealthDesk.Web.Client.Onboarding.OnboardingApi>();
     Services.AddSingleton<ILiveUpdates>(_live);
   }
 
@@ -32,17 +33,18 @@ public class HomeTests : BunitContext
     var page = Render<Home>();
 
     Assert.Contains("Loading devices", page.Markup);
-    Assert.Empty(page.FindAll("table"));
+    Assert.Empty(page.FindAll(".sd-device-card"));
   }
 
   [Fact]
-  public void NoDevices_SaysSoInsteadOfAnEmptyTable()
+  public void NoDevices_SaysSoInsteadOfAnEmptyGrid()
   {
     _api.RespondWith(Array.Empty<DeviceSummary>());
 
     var page = Render<Home>();
 
     page.WaitForAssertion(() => Assert.Contains("No devices yet", page.Markup));
+    Assert.Empty(page.FindAll(".sd-device-card"));
     Assert.Empty(page.FindAll("table"));
   }
 
@@ -55,7 +57,7 @@ public class HomeTests : BunitContext
     var page = Render<Home>();
 
     page.WaitForAssertion(() => Assert.Contains("Get started", page.Markup));
-    Assert.Equal(["Add your first device", "Bring in your team"], page.FindAll(".sd-first-steps-list strong").Select(x => x.TextContent));
+    Assert.Equal(["Add your first device", "Bring in your team"], page.FindAll(".sd-onboarding-step strong").Select(x => x.TextContent));
     Assert.Equal(2, page.FindAll("a[href='devices/add']").Count);
     Assert.Single(page.FindAll("a[href=invites]"));
     Assert.Empty(page.FindAll("a[href=permissions]"));
@@ -75,44 +77,69 @@ public class HomeTests : BunitContext
   }
 
   [Fact]
-  public void Devices_AreListedWithTheirUsage()
+  public void Devices_AreShownAsCards_WithTheirUsage()
   {
     _api.RespondWith(new[] { SampleDevices.Sample("FRONT-DESK") });
 
     var page = Render<Home>();
 
-    page.WaitForAssertion(() => Assert.Single(page.FindAll("tbody tr")));
-    var cells = page.FindAll("tbody td").Select(x => x.TextContent.Trim()).ToList();
-    Assert.Equal("FRONT-DESK", page.Find("tbody a").TextContent);
-    Assert.Equal("Microsoft Windows 11 Pro", page.Find("tbody .sd-cell-sub").TextContent);
-    Assert.Contains("alice, bob", cells);
-    Assert.Contains(cells, x => x.StartsWith("8 / 16 GB", StringComparison.Ordinal));
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-device-card")));
+    var card = page.Find(".sd-device-card");
+    Assert.Equal("FRONT-DESK", page.Find(".sd-device-card-name").TextContent);
+    Assert.Equal("Microsoft Windows 11 Pro", page.Find(".sd-device-card-os").TextContent);
+    Assert.Contains("alice, bob", card.TextContent);
+    Assert.Contains("8 / 16 GB", card.TextContent);
   }
 
   [Fact]
-  public void Summary_CountsOnlineAndOfflineDevices()
+  public void TheView_CanSwitchFromCardsToATable()
+  {
+    _api.RespondWith(new[] { SampleDevices.Sample("FRONT-DESK") });
+    var page = Render<Home>();
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-device-card")));
+
+    page.FindAll(".sd-view-toggle button").Single(x => x.GetAttribute("aria-label") == "List view").Click();
+
+    Assert.Single(page.FindAll("tbody tr"));
+    Assert.Empty(page.FindAll(".sd-device-card"));
+    Assert.Equal("FRONT-DESK", page.Find("tbody a").TextContent);
+  }
+
+  [Fact]
+  public void Subtitle_SummarisesHowManyAreOnline_AndNeedUpdates()
+  {
+    var outdated = SampleDevices.Sample("OLD", isOnline: false) with { IsOutdated = true };
+    _api.RespondWith(new[] { SampleDevices.Sample("A", isOnline: true), SampleDevices.Sample("B", isOnline: true), outdated });
+
+    var page = Render<Home>();
+
+    page.WaitForAssertion(() => Assert.Contains("2 of 3 online", page.Find(".sd-page-subtitle").TextContent));
+    Assert.Contains("1 need an update", page.Find(".sd-page-subtitle").TextContent);
+  }
+
+  [Fact]
+  public void FilterChips_CarryTheirOwnCounts()
   {
     _api.RespondWith(new[] { SampleDevices.Sample("A", isOnline: true), SampleDevices.Sample("B", isOnline: true), SampleDevices.Sample("C", isOnline: false) });
 
     var page = Render<Home>();
 
-    page.WaitForAssertion(() => Assert.Equal("3", page.Find("[data-stat=total]").TextContent));
-    Assert.Equal("2", page.Find("[data-stat=online]").TextContent);
-    Assert.Equal("1", page.Find("[data-stat=offline]").TextContent);
+    // Chips are All, Online, Offline, Needs update in that order.
+    page.WaitForAssertion(() => Assert.Equal(["3", "2", "1", "0"], page.FindAll(".sd-filter-chip-count").Select(x => x.TextContent)));
   }
 
   [Fact]
-  public void StatusFilter_ShowsOnlyTheChosenDevices()
+  public void StatusChip_ShowsOnlyTheChosenDevices()
   {
     _api.RespondWith(new[] { SampleDevices.Sample("A-ONLINE", isOnline: true), SampleDevices.Sample("B-OFFLINE", isOnline: false) });
     var page = Render<Home>();
-    page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("tbody tr").Count));
+    page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".sd-device-card").Count));
 
-    page.FindAll(".sd-segmented button").Single(x => x.TextContent == "Offline").Click();
+    page.FindAll(".sd-filter-chip").Single(x => x.TextContent.StartsWith("Offline", StringComparison.Ordinal)).Click();
 
-    Assert.Equal("B-OFFLINE", page.Find("tbody a").TextContent);
-    Assert.Single(page.FindAll("tbody tr"));
-    Assert.Equal("true", page.FindAll(".sd-segmented button").Single(x => x.TextContent == "Offline").GetAttribute("aria-pressed"));
+    Assert.Equal("B-OFFLINE", page.Find(".sd-device-card-name").TextContent);
+    Assert.Single(page.FindAll(".sd-device-card"));
+    Assert.Equal("true", page.FindAll(".sd-filter-chip").Single(x => x.TextContent.StartsWith("Offline", StringComparison.Ordinal)).GetAttribute("aria-pressed"));
   }
 
   [Theory]
@@ -125,11 +152,11 @@ public class HomeTests : BunitContext
     var other = SampleDevices.Sample("BACK-OFFICE") with { LocalIpV4 = "10.0.0.30", LoggedOnUsers = ["carol"] };
     _api.RespondWith(new[] { front, other });
     var page = Render<Home>();
-    page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("tbody tr").Count));
+    page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".sd-device-card").Count));
 
     page.Find("#device-search").Input(term);
 
-    Assert.Equal("FRONT-DESK", Assert.Single(page.FindAll("tbody a")).TextContent);
+    Assert.Equal("FRONT-DESK", Assert.Single(page.FindAll(".sd-device-card-name")).TextContent);
   }
 
   [Fact]
@@ -137,12 +164,12 @@ public class HomeTests : BunitContext
   {
     _api.RespondWith(new[] { SampleDevices.Sample("FRONT-DESK") });
     var page = Render<Home>();
-    page.WaitForAssertion(() => Assert.Single(page.FindAll("tbody tr")));
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-device-card")));
 
     page.Find("#device-search").Input("nothing-like-this");
 
     Assert.Contains("No devices match", page.Markup);
-    Assert.Empty(page.FindAll("table"));
+    Assert.Empty(page.FindAll(".sd-device-card"));
   }
 
   [Fact]
@@ -152,9 +179,9 @@ public class HomeTests : BunitContext
 
     var page = Render<Home>();
 
-    page.WaitForAssertion(() => Assert.Single(page.FindAll("tbody tr")));
-    var meters = page.FindAll("tbody [role=meter]").Select(x => x.GetAttribute("aria-label")).ToList();
-    Assert.Equal(["Storage"], meters);
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-device-card")));
+    var meters = page.FindAll(".sd-device-card [role=meter]").Select(x => x.GetAttribute("aria-label")).ToList();
+    Assert.Equal(["Storage use"], meters);
   }
 
   [Fact]
@@ -165,7 +192,7 @@ public class HomeTests : BunitContext
 
     var page = Render<Home>();
 
-    page.WaitForAssertion(() => Assert.Equal($"devices/{device.Id}", page.Find("tbody a").GetAttribute("href")));
+    page.WaitForAssertion(() => Assert.Equal($"devices/{device.Id}", page.Find(".sd-device-card-name").GetAttribute("href")));
   }
 
   [Fact]
@@ -175,16 +202,16 @@ public class HomeTests : BunitContext
 
     var page = Render<Home>();
 
-    page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("tbody .device-status").Count));
-    var badges = page.FindAll("tbody .device-status");
-    Assert.Equal("Online", badges[0].TextContent);
-    Assert.Contains("sd-status--online", badges[0].ClassList);
-    Assert.Equal("Offline", badges[1].TextContent);
-    Assert.Contains("sd-status--offline", badges[1].ClassList);
+    page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".sd-device-card-state").Count));
+    var states = page.FindAll(".sd-device-card-state");
+    Assert.Equal("Online", states[0].TextContent);
+    Assert.Contains("sd-device-card-state--online", states[0].ClassList);
+    Assert.Equal("Offline", states[1].TextContent);
+    Assert.Contains("sd-device-card-state--offline", states[1].ClassList);
   }
 
   [Fact]
-  public void AFailedUpdate_IsFlaggedInTheList()
+  public void AFailedUpdate_IsFlaggedOnTheCard()
   {
     var failed = SampleDevices.Sample("PC") with
     {
@@ -194,21 +221,21 @@ public class HomeTests : BunitContext
 
     var page = Render<Home>();
 
-    page.WaitForAssertion(() => Assert.Contains("Update failed", page.Find("tbody").TextContent));
+    page.WaitForAssertion(() => Assert.Contains("Update failed", page.Find(".sd-device-card").TextContent));
   }
 
   [Fact]
-  public void AnOutdatedAgent_IsFlaggedInTheList()
+  public void AnOutdatedAgent_IsFlaggedOnTheCard()
   {
     _api.RespondWith(new[] { SampleDevices.Sample("PC") with { IsOutdated = true } });
 
     var page = Render<Home>();
 
-    page.WaitForAssertion(() => Assert.Contains("Outdated", page.Find("tbody").TextContent));
+    page.WaitForAssertion(() => Assert.Contains("Outdated", page.Find(".sd-device-card").TextContent));
   }
 
   [Fact]
-  public void NeedsUpdateFilter_ShowsOnlyDevicesToLookAt()
+  public void NeedsUpdateChip_ShowsOnlyDevicesToLookAt()
   {
     var failed = SampleDevices.Sample("FAILED") with
     {
@@ -216,12 +243,12 @@ public class HomeTests : BunitContext
     };
     _api.RespondWith(new[] { SampleDevices.Sample("HEALTHY"), failed, SampleDevices.Sample("OLD") with { IsOutdated = true } });
     var page = Render<Home>();
-    page.WaitForAssertion(() => Assert.Equal(3, page.FindAll("tbody tr").Count));
+    page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".sd-device-card").Count));
 
-    page.FindAll(".sd-segmented button").Single(x => x.TextContent == "Needs update").Click();
+    page.FindAll(".sd-filter-chip").Single(x => x.TextContent.StartsWith("Needs update", StringComparison.Ordinal)).Click();
 
-    Assert.Equal(2, page.FindAll("tbody tr").Count);
-    Assert.DoesNotContain("HEALTHY", page.Find("tbody").TextContent);
+    Assert.Equal(2, page.FindAll(".sd-device-card").Count);
+    Assert.DoesNotContain("HEALTHY", page.Find(".sd-device-grid").TextContent);
   }
 
   [Fact]
@@ -254,21 +281,21 @@ public class HomeTests : BunitContext
   }
 
   [Fact]
-  public void PushedChange_UpdatesTheRowWithoutReloading()
+  public void PushedChange_UpdatesTheCardWithoutReloading()
   {
     var device = SampleDevices.Sample("FRONT-DESK", isOnline: true);
     _api.RespondWith(new[] { device });
     var page = Render<Home>();
-    page.WaitForAssertion(() => Assert.Equal("Online", page.Find("tbody .device-status").TextContent));
+    page.WaitForAssertion(() => Assert.Equal("Online", page.Find(".sd-device-card-state").TextContent));
 
     Store.Apply(device with { IsOnline = false, LastSeen = device.LastSeen.AddMinutes(1) });
 
-    page.WaitForAssertion(() => Assert.Equal("Offline", page.Find("tbody .device-status").TextContent));
-    Assert.Single(page.FindAll("tbody tr"));
+    page.WaitForAssertion(() => Assert.Equal("Offline", page.Find(".sd-device-card-state").TextContent));
+    Assert.Single(page.FindAll(".sd-device-card"));
   }
 
   [Fact]
-  public void PushedNewDevice_IsAddedToTheList()
+  public void PushedNewDevice_IsAddedToTheGrid()
   {
     _api.RespondWith(Array.Empty<DeviceSummary>());
     var page = Render<Home>();
@@ -276,8 +303,8 @@ public class HomeTests : BunitContext
 
     Store.Apply(SampleDevices.Sample("NEW-PC"));
 
-    page.WaitForAssertion(() => Assert.Single(page.FindAll("tbody tr")));
-    Assert.Contains("NEW-PC", page.Find("tbody").TextContent);
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-device-card")));
+    Assert.Contains("NEW-PC", page.Find(".sd-device-grid").TextContent);
   }
 
   [Theory]

@@ -14,6 +14,7 @@ using StealthDesk.Web.Server.Devices;
 using StealthDesk.Web.Server.Gateway;
 using StealthDesk.Contracts.Agents;
 using StealthDesk.Web.Server.InstallerKeys;
+using StealthDesk.Web.Server.Onboarding;
 using StealthDesk.Web.Server.KeyProtection;
 using StealthDesk.Web.Server.TenantSettings;
 using StealthDesk.Web.Server.Tenants;
@@ -134,6 +135,7 @@ public static class ServerSetup
     app.MapPersonalAccessTokenEndpoints();
     app.MapServiceAccountEndpoints();
     app.MapInstallerKeyEndpoints();
+    app.MapOnboardingEndpoints();
     app.MapTenantSettingEndpoints();
     app.MapAgentDownloadEndpoints();
     app.MapServerAdministrationEndpoints();
