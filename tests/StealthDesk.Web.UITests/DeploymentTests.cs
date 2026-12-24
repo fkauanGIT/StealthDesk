@@ -133,7 +133,7 @@ public class DeploymentTests
     // The same device comes back on its own key, with no installer key: it is the same row, online.
     await using var agent = await UiAgent.ReturnAsync(server, Machine, state.Agent);
     await Expect(StatusOf(app, Machine)).ToHaveTextAsync("Online");
-    await Expect(app.Page.Locator("tbody tr").Filter(new LocatorFilterOptions { HasText = Machine })).ToHaveCountAsync(1);
+    await Expect(app.Page.Locator(".sd-device-card").Filter(new LocatorFilterOptions { HasText = Machine })).ToHaveCountAsync(1);
     await app.ScreenshotAsync("after-upgrade");
   }
 
@@ -147,7 +147,7 @@ public class DeploymentTests
   }
 
   private static ILocator StatusOf(UiApp app, string machine) =>
-    app.Page.Locator("tbody tr").Filter(new LocatorFilterOptions { HasText = machine }).Locator(".device-status");
+    app.Page.Locator(".sd-device-card").Filter(new LocatorFilterOptions { HasText = machine }).Locator(".sd-device-card-state");
 
   // A test deployment behind a reverse proxy has a certificate of its own making.
   private static HttpClient Client(UiServer server) =>

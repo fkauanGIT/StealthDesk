@@ -55,9 +55,9 @@ public class DeviceListTests
   }
 
   private static ILocator Row(UiApp app, string name) =>
-    app.Page.Locator("tbody tr").Filter(new LocatorFilterOptions { HasText = name });
+    app.Page.Locator(".sd-device-card").Filter(new LocatorFilterOptions { HasText = name });
 
-  private static ILocator StatusOf(UiApp app, string name) => Row(app, name).Locator(".device-status");
+  private static ILocator StatusOf(UiApp app, string name) => Row(app, name).Locator(".sd-device-card-state");
 
   // The permission pages come later: until then the test narrows the grant in the database, as they will.
   private static Task ReadOnlyAsync(UiServer server, Guid deviceId) =>

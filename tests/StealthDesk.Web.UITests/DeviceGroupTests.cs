@@ -36,8 +36,8 @@ public class DeviceGroupTests
 
     await app.OpenAsync("Devices", "Devices");
     await app.Page.GetByLabel("Group", new() { Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "Sales" });
-    await Expect(app.Page.Locator("tbody tr")).ToHaveCountAsync(1);
-    await Expect(app.Page.Locator("tbody tr")).ToContainTextAsync("PC-ALPHA");
+    await Expect(app.Page.Locator(".sd-device-card")).ToHaveCountAsync(1);
+    await Expect(app.Page.Locator(".sd-device-card")).ToContainTextAsync("PC-ALPHA");
     await app.ScreenshotAsync("filtered");
 
     await app.OpenAsync("Devices", "Groups");
