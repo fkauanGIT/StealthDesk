@@ -421,6 +421,9 @@ public class PermissionMatrixTests
       Refusal = Refusal.NotFound,
     },
 
+    // Onboarding: the empty-state checklist, gated by device read like the device list it sits beside.
+    Get("/api/v1/onboarding", PermissionNames.DeviceRead, (w, _) => Path(w.InTenant(Routes.Onboarding))),
+
     // Device groups.
     Get("/api/v1/device-groups", PermissionNames.TenantDeviceGroupsRead, (w, _) => Path(w.InTenant(Routes.DeviceGroups))),
     Send(HttpMethod.Post, "/api/v1/device-groups", PermissionNames.TenantDeviceGroupsWrite, (w, _) => To(w.InTenant(Routes.DeviceGroups), new DeviceGroupRequest(Unique("Group"))))

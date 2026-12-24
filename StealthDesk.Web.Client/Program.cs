@@ -36,6 +36,7 @@ builder.Services.AddScoped<StealthDesk.Web.Client.Permissions.PermissionApi>();
 builder.Services.AddScoped<StealthDesk.Web.Client.PersonalAccessTokens.PersonalAccessTokenApi>();
 builder.Services.AddScoped<StealthDesk.Web.Client.ServiceAccounts.ServiceAccountApi>();
 builder.Services.AddScoped<StealthDesk.Web.Client.InstallerKeys.InstallerKeyApi>();
+builder.Services.AddScoped<StealthDesk.Web.Client.Onboarding.OnboardingApi>();
 builder.Services.AddScoped<StealthDesk.Web.Client.TenantSettings.TenantSettingApi>();
 builder.Services.AddScoped<StealthDesk.Web.Client.ServerAdministration.ServerAdministrationApi>();
 builder.Services.AddScoped<StealthDesk.Web.Client.ServerAdministration.IServerAlerts, StealthDesk.Web.Client.ServerAdministration.ServerAlerts>();

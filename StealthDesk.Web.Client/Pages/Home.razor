@@ -4,22 +4,25 @@
 @inject DeviceStore Store
 @inject ILiveUpdates Live
 @inject StealthDesk.Web.Client.DeviceGroups.DeviceGroupApi DeviceGroups
+@inject StealthDesk.Web.Client.Onboarding.OnboardingApi Onboarding
 @inject IAuthorizationService Authorization
 
 <PageTitle>Devices · StealthDesk</PageTitle>
 
 <header class="sd-page-header">
-    <h1 class="sd-page-title">Devices</h1>
-    <LiveIndicator State="Live.State" />
-    <div class="sd-search sd-push">
-        <SdIcon Name="IconName.Search" Size="16" />
-        <label for="device-search" class="sd-visually-hidden">Search devices</label>
-        <input id="device-search" type="search" placeholder="Search by name, user or IP" value="@search"
-               @oninput="e => search = e.Value?.ToString() ?? string.Empty" />
+    <div class="sd-page-heading">
+        <h1 class="sd-page-title">Devices</h1>
+        @if (Store.Devices is not null)
+        {
+            <p class="sd-page-subtitle">@Subtitle</p>
+        }
     </div>
-    <AuthorizeView Policy="@InstallPolicy">
-        <a class="sd-btn sd-btn--primary" href="devices/add">Add device</a>
-    </AuthorizeView>
+    <div class="sd-page-header-actions sd-push">
+        <LiveIndicator State="Live.State" />
+        <AuthorizeView Policy="@InstallPolicy">
+            <a class="sd-btn sd-btn--primary" href="devices/add"><SdIcon Name="IconName.Device" Size="16" /> Add device</a>
+        </AuthorizeView>
+    </div>
 </header>
 
 @if (Store.Error is not null)
@@ -34,61 +37,121 @@
         <SdLoading Text="Loading devices..." />
     }
 }
-else if (Store.Devices.Count == 0)
+else if (Store.Devices.Count == 0 && !skippedOnboarding)
 {
-    <section class="sd-card sd-first-steps" aria-labelledby="first-steps">
-        <h2 id="first-steps" class="sd-card-title">Get started</h2>
-        <p class="sd-muted">No devices yet. A few steps and your team is working on its first machine.</p>
-        <ol class="sd-first-steps-list">
-            <li>
-                <strong>Add your first device</strong>
-                <span class="sd-muted">Make an installer key and install the agent on the machine. It shows up here the moment it connects.</span>
-                <AuthorizeView Policy="@InstallPolicy">
-                    <Authorized><a class="sd-btn sd-btn--primary" href="devices/add">Add a device</a></Authorized>
-                    <NotAuthorized><span class="sd-muted">Ask someone who can install agents to add one.</span></NotAuthorized>
-                </AuthorizeView>
+    <section class="sd-onboarding" aria-labelledby="first-steps">
+        <div class="sd-onboarding-watermark" aria-hidden="true"><SdLogo /></div>
+        <h2 id="first-steps" class="sd-visually-hidden">Get started</h2>
+        <ol class="sd-onboarding-steps">
+            <li class="sd-onboarding-step @(DeviceStepDone ? "sd-onboarding-step--done" : null)">
+                <span class="sd-step-marker @(DeviceStepDone ? "sd-step-marker--done" : null)" aria-hidden="true"></span>
+                <div class="sd-step-text">
+                    <strong>Add your first device</strong>
+                    <span class="sd-muted">Make an installer key and install the agent on the machine. It shows up here the moment it connects.</span>
+                </div>
+                @if (DeviceStepDone)
+                {
+                    <span class="sd-step-done"><SdIcon Name="IconName.Check" Size="16" /> Done</span>
+                }
+                else
+                {
+                    <AuthorizeView Policy="@InstallPolicy">
+                        <Authorized><a class="sd-btn sd-btn--primary" href="devices/add">Add a device</a></Authorized>
+                        <NotAuthorized><span class="sd-muted">Ask someone who can install agents to add one.</span></NotAuthorized>
+                    </AuthorizeView>
+                }
             </li>
             <AuthorizeView Policy="@InvitePolicy">
-                <li>
-                    <strong>Bring in your team</strong>
-                    <span class="sd-muted">Invite the people who'll look after these devices.</span>
-                    <a class="sd-btn sd-btn--secondary" href="invites">Invite people</a>
+                <li class="sd-onboarding-step @(TeamStepDone ? "sd-onboarding-step--done" : null)">
+                    <span class="sd-step-marker @(TeamStepDone ? "sd-step-marker--done" : null)" aria-hidden="true"></span>
+                    <div class="sd-step-text">
+                        <strong>Bring in your team</strong>
+                        <span class="sd-muted">Invite the people who'll look after these devices.</span>
+                    </div>
+                    @if (TeamStepDone)
+                    {
+                        <span class="sd-step-done"><SdIcon Name="IconName.Check" Size="16" /> Done</span>
+                    }
+                    else
+                    {
+                        <a class="sd-btn sd-btn--secondary" href="invites">Invite people</a>
+                    }
                 </li>
             </AuthorizeView>
             <AuthorizeView Policy="@PermissionsPolicy">
-                <li>
-                    <strong>Decide who can do what</strong>
-                    <span class="sd-muted">Give each person the access their work needs, and no more.</span>
-                    <a class="sd-btn sd-btn--secondary" href="permissions">Review permissions</a>
+                <li class="sd-onboarding-step @(PermissionsStepDone ? "sd-onboarding-step--done" : null)">
+                    <span class="sd-step-marker @(PermissionsStepDone ? "sd-step-marker--done" : null)" aria-hidden="true"></span>
+                    <div class="sd-step-text">
+                        <strong>Decide who can do what</strong>
+                        <span class="sd-muted">Give each person the access their work needs, and no more.</span>
+                    </div>
+                    @if (PermissionsStepDone)
+                    {
+                        <span class="sd-step-done"><SdIcon Name="IconName.Check" Size="16" /> Done</span>
+                    }
+                    else
+                    {
+                        <a class="sd-btn sd-btn--secondary" href="permissions">Review permissions</a>
+                    }
                 </li>
             </AuthorizeView>
         </ol>
     </section>
+    <button type="button" class="sd-onboarding-skip" @onclick="() => skippedOnboarding = true">Finish later and see devices</button>
 }
 else
 {
-    var online = Store.Devices.Count(x => x.IsOnline);
     var shown = Visible(Store.Devices).ToList();
 
-    <div class="sd-stats">
-        <div class="sd-stat"><span class="sd-stat-label">Devices</span><span class="sd-stat-value" data-stat="total">@Store.Devices.Count</span></div>
-        <div class="sd-stat"><span class="sd-stat-label">Online</span><span class="sd-stat-value" data-stat="online">@online</span></div>
-        <div class="sd-stat"><span class="sd-stat-label">Offline</span><span class="sd-stat-value" data-stat="offline">@(Store.Devices.Count - online)</span></div>
-    </div>
+    <div class="sd-device-toolbar">
+        <div class="sd-search">
+            <SdIcon Name="IconName.Search" Size="16" />
+            <label for="device-search" class="sd-visually-hidden">Search devices</label>
+            <input id="device-search" type="search" placeholder="Search by name, user or IP" value="@search"
+                   @oninput="e => search = e.Value?.ToString() ?? string.Empty" />
+        </div>
 
-    <div class="sd-device-filters">
-        <SdSegmented TValue="StatusFilter" Label="Show devices" Options="Filters" @bind-Value="filter" />
+        <div class="sd-filter-chips" role="group" aria-label="Filter devices">
+            @foreach (var (value, label) in Filters)
+            {
+                <button type="button" class="sd-filter-chip @(filter == value ? "is-selected" : null)"
+                        aria-pressed="@(filter == value ? "true" : "false")" @onclick="() => filter = value">
+                    @label<span class="sd-filter-chip-count">@Count(value)</span>
+                </button>
+            }
+        </div>
+
         @if (groups.Count > 0)
         {
             <div class="sd-device-group-filter">
                 <SdSelect Label="Group" Options="GroupOptions" @bind-Value="groupFilter" />
             </div>
         }
+
+        <div class="sd-view-toggle" role="group" aria-label="View as">
+            <button type="button" class="@(view == ViewMode.Grid ? "is-selected" : null)" aria-pressed="@(view == ViewMode.Grid ? "true" : "false")" aria-label="Card view" @onclick="() => view = ViewMode.Grid">
+                <SdIcon Name="IconName.Grid" Size="16" />
+            </button>
+            <button type="button" class="@(view == ViewMode.List ? "is-selected" : null)" aria-pressed="@(view == ViewMode.List ? "true" : "false")" aria-label="List view" @onclick="() => view = ViewMode.List">
+                <SdIcon Name="IconName.List" Size="16" />
+            </button>
+        </div>
     </div>
 
     @if (shown.Count == 0)
     {
-        <SdEmptyState Title="No devices match">Try another search or filter.</SdEmptyState>
+        <SdEmptyState Title="@(Store.Devices.Count == 0 ? "No devices connected yet" : "No devices match")">
+            @(Store.Devices.Count == 0 ? "They'll show up here the moment an agent connects." : "Try another search or filter.")
+        </SdEmptyState>
+    }
+    else if (view == ViewMode.Grid)
+    {
+        <div class="sd-device-grid">
+            @foreach (var device in shown)
+            {
+                <DeviceCard Device="device" @key="device.Id" />
+            }
+        </div>
     }
     else
     {
@@ -179,6 +242,13 @@ else
     private IReadOnlyList<SelectOption> GroupOptions =>
         [new(string.Empty, "All groups"), .. groups.Select(x => new SelectOption(x.Id.ToString(), x.Name))];
     private StatusFilter filter = StatusFilter.All;
+    private ViewMode view = ViewMode.Grid;
+    private OnboardingStatus? onboarding;
+    private bool skippedOnboarding;
+
+    private bool DeviceStepDone => onboarding?.HasDevice == true;
+    private bool TeamStepDone => onboarding?.HasTeam == true;
+    private bool PermissionsStepDone => onboarding?.HasPermissions == true;
 
     private enum StatusFilter
     {
@@ -187,6 +257,41 @@ else
         Offline,
         NeedsUpdate,
     }
+
+    private enum ViewMode
+    {
+        Grid,
+        List,
+    }
+
+    // The line under the title: a plain-words summary while there are devices, the onboarding nudge while there aren't.
+    private string Subtitle
+    {
+        get
+        {
+            if (Store.Devices is not { Count: > 0 } all)
+            {
+                var done = onboarding?.DoneCount ?? 0;
+                return done == 0
+                    ? "No devices yet. A few steps and your team is working on its first machine."
+                    : $"{done} of 3 steps done.";
+            }
+
+            var online = all.Count(x => x.IsOnline);
+            var needUpdate = all.Count(NeedsUpdate);
+            var line = $"{online} of {all.Count} online.";
+            return needUpdate > 0 ? $"{line} {needUpdate} need an update." : line;
+        }
+    }
+
+    // How many devices a status chip would show, so each chip carries its own count.
+    private int Count(StatusFilter which) => which switch
+    {
+        StatusFilter.Online => Store.Devices?.Count(x => x.IsOnline) ?? 0,
+        StatusFilter.Offline => Store.Devices?.Count(x => !x.IsOnline) ?? 0,
+        StatusFilter.NeedsUpdate => Store.Devices?.Count(NeedsUpdate) ?? 0,
+        _ => Store.Devices?.Count ?? 0,
+    };
 
     // A device needs a look when its last update failed or its agent is behind the server's build.
     private static bool NeedsUpdate(DeviceSummary device) => device.FailedUpdate is not null || device.IsOutdated;
@@ -200,6 +305,24 @@ else
         _ = Live.StartAsync();
         await Store.LoadAsync();
         await LoadGroupsAsync();
+        await LoadOnboardingAsync();
+    }
+
+    // Only worth asking when the list is empty: that's the one time the onboarding shows.
+    private async Task LoadOnboardingAsync()
+    {
+        if (Store.Devices is not { Count: 0 })
+        {
+            return;
+        }
+
+        var user = AuthenticationState is null ? null : (await AuthenticationState).User;
+        if (user is null || !Guid.TryParse(user.FindFirst(ServerAuthenticationState.TenantIdClaim)?.Value, out var tenant))
+        {
+            return;
+        }
+
+        onboarding = await Onboarding.StatusAsync(tenant);
     }
 
     // Filtering by group needs the right to read the groups; without it the filter isn't offered.

@@ -1214,13 +1214,6 @@ a.sd-btn:hover {
 
 /* ---------- Device groups ---------- */
 
-.sd-device-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--sd-space-3) var(--sd-space-5);
-}
-
 .sd-device-group-filter {
   min-width: 200px;
 }
@@ -1249,63 +1242,394 @@ a.sd-btn:hover {
   text-decoration: none;
 }
 
-/* ---------- First steps ---------- */
+/* ---------- Devices: header, toolbar, grid ---------- */
 
-.sd-first-steps-list {
-  display: grid;
-  gap: var(--sd-space-4);
-  margin: var(--sd-space-5) 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: first-step;
+.sd-page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.sd-first-steps-list li {
-  display: grid;
-  grid-template-columns: 32px 1fr auto;
+.sd-page-subtitle {
+  color: var(--sd-text-muted);
+  font-size: var(--sd-text-md);
+}
+
+.sd-page-header-actions {
+  display: flex;
   align-items: center;
-  gap: var(--sd-space-1) var(--sd-space-4);
-  padding: var(--sd-space-4);
-  border: 1px solid var(--sd-border);
-  border-radius: var(--sd-radius-lg);
-  counter-increment: first-step;
+  gap: var(--sd-space-4);
 }
 
-.sd-first-steps-list li::before {
-  content: counter(first-step);
-  grid-row: span 2;
-  display: grid;
+/* Search, status chips, group and view toggle, all on one line that wraps on narrow screens. */
+.sd-device-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sd-space-3);
+  padding: var(--sd-space-2);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-pill);
+  background: var(--sd-surface);
+}
+
+.sd-device-toolbar .sd-search {
+  flex: 1 1 260px;
+  border: none;
+  background: transparent;
+  height: 36px;
+}
+
+.sd-device-toolbar .sd-device-group-filter {
+  min-width: 150px;
+}
+
+.sd-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sd-space-1);
+}
+
+.sd-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-2);
+  height: 34px;
+  padding: 0 var(--sd-space-3);
+  border: none;
+  border-radius: var(--sd-radius-pill);
+  background: transparent;
+  color: var(--sd-text-muted);
+  font: 500 var(--sd-text-sm) var(--sd-font);
+  cursor: pointer;
+}
+
+.sd-filter-chip:hover {
+  color: var(--sd-text);
+}
+
+.sd-filter-chip.is-selected {
+  background: var(--sd-selected);
+  color: var(--sd-on-selected);
+}
+
+.sd-filter-chip-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.sd-view-toggle {
+  display: inline-flex;
+  gap: var(--sd-space-1);
+  padding: var(--sd-space-1);
+  border-radius: var(--sd-radius-pill);
+  background: var(--sd-sunken);
+}
+
+.sd-view-toggle button {
+  display: inline-grid;
   place-items: center;
   width: 32px;
   height: 32px;
+  border: none;
+  border-radius: var(--sd-radius-pill);
+  background: transparent;
+  color: var(--sd-text-muted);
+  cursor: pointer;
+}
+
+.sd-view-toggle button.is-selected {
+  background: var(--sd-surface);
+  color: var(--sd-text);
+}
+
+.sd-device-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--sd-space-4);
+}
+
+/* ---------- Device card ---------- */
+
+.sd-device-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-space-5);
+  padding: var(--sd-space-5);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-lg);
+  background: var(--sd-surface);
+  box-shadow: var(--sd-shadow-card);
+}
+
+.sd-device-card--offline {
+  color: var(--sd-text-muted);
+}
+
+.sd-device-card-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: var(--sd-space-3);
+}
+
+.sd-device-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
   border-radius: 50%;
-  background: var(--sd-selected);
-  color: var(--sd-on-selected);
-  font-weight: 700;
 }
 
-.sd-first-steps-list li > strong {
-  grid-column: 2;
+.sd-device-dot--online { background: var(--sd-online); }
+.sd-device-dot--warning { background: var(--sd-warning); }
+.sd-device-dot--danger { background: var(--sd-danger); }
+.sd-device-dot--offline { background: transparent; border: 1.5px solid var(--sd-offline); }
+
+.sd-device-card-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.sd-first-steps-list li > span {
-  grid-column: 2;
+.sd-device-card-name {
+  color: var(--sd-text);
+  font-size: var(--sd-text-md);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.sd-first-steps-list li > .sd-btn,
-.sd-first-steps-list li > span:last-child:not(:nth-of-type(1)) {
-  grid-column: 3;
-  grid-row: 1 / span 2;
+.sd-device-card-os {
+  font-size: var(--sd-text-xs);
+  color: var(--sd-text-muted);
+}
+
+.sd-device-card-state {
+  font-size: var(--sd-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sd-device-card-state--online { color: var(--sd-online-text); }
+.sd-device-card-state--warning { color: var(--sd-warning-text); }
+.sd-device-card-state--danger { color: var(--sd-danger-text); }
+.sd-device-card-state--offline { color: var(--sd-text-muted); }
+
+.sd-device-card-meters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sd-space-4);
+}
+
+.sd-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sd-metric-label {
+  font-size: var(--sd-text-xs);
+  color: var(--sd-text-muted);
+}
+
+.sd-metric-value {
+  font-size: var(--sd-text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.sd-device-card--offline .sd-metric-value {
+  color: var(--sd-text-muted);
+}
+
+.sd-metric-track-empty {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--sd-border);
+}
+
+.sd-metric-sub {
+  font-size: var(--sd-text-xs);
+  color: var(--sd-text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-device-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-3);
+  padding-top: var(--sd-space-4);
+  border-top: 1px solid var(--sd-border);
+}
+
+.sd-device-card-user {
+  min-width: 0;
+  font-size: var(--sd-text-sm);
+  color: var(--sd-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-device-card--offline .sd-device-card-user {
+  color: var(--sd-text-muted);
+}
+
+.sd-device-card-actions {
+  display: inline-flex;
+  gap: var(--sd-space-1);
+  flex: none;
+}
+
+.sd-card-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sd-space-2);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--sd-radius-md);
+  color: var(--sd-text-muted);
+}
+
+.sd-card-action:hover {
+  background: var(--sd-raised);
+  color: var(--sd-text);
+  text-decoration: none;
+}
+
+.sd-card-action--labelled {
+  width: auto;
+  padding: 0 var(--sd-space-3);
+  font-size: var(--sd-text-sm);
+  font-weight: 500;
+  color: var(--sd-text-secondary);
+}
+
+/* ---------- Onboarding (empty state) ---------- */
+
+.sd-onboarding {
+  position: relative;
+  overflow: hidden;
+  padding: var(--sd-space-8);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-xl);
+  background: var(--sd-surface);
+  box-shadow: var(--sd-shadow-card);
+}
+
+/* The mark sits large and faint behind the steps, bleeding off the right edge. */
+.sd-onboarding-watermark {
+  position: absolute;
+  right: -6%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(620px, 72%);
+  aspect-ratio: 1;
+  opacity: 0.06;
+  pointer-events: none;
+}
+
+.sd-onboarding-watermark :where(svg, img) {
+  width: 100%;
+  height: 100%;
+}
+
+.sd-onboarding-steps {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sd-onboarding-step {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--sd-space-2) var(--sd-space-4);
+  padding: var(--sd-space-5) 0;
+}
+
+.sd-onboarding-step + .sd-onboarding-step {
+  border-top: 1px solid var(--sd-border);
+}
+
+.sd-step-marker {
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  border: 1.5px solid var(--sd-border-strong);
+  border-radius: 2px;
+}
+
+.sd-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-step-text > strong {
+  font-size: var(--sd-text-lg);
+  font-weight: 600;
+}
+
+/* A finished step: the diamond fills green and the action is replaced by a quiet "Done". */
+.sd-step-marker--done {
+  background: var(--sd-online);
+  border-color: var(--sd-online);
+}
+
+.sd-onboarding-step--done .sd-step-text > strong {
+  color: var(--sd-text-muted);
+}
+
+.sd-step-done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-2);
+  color: var(--sd-online-text);
+  font-size: var(--sd-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sd-onboarding-skip {
+  display: block;
+  margin: var(--sd-space-4) auto 0;
+  padding: var(--sd-space-2) var(--sd-space-3);
+  border: none;
+  background: transparent;
+  color: var(--sd-text-muted);
+  font: 500 var(--sd-text-sm) var(--sd-font);
+  cursor: pointer;
+}
+
+.sd-onboarding-skip:hover {
+  color: var(--sd-text);
+  text-decoration: underline;
 }
 
 @media (max-width: 640px) {
-  .sd-first-steps-list li {
-    grid-template-columns: 32px 1fr;
+  .sd-onboarding {
+    padding: var(--sd-space-5);
   }
 
-  .sd-first-steps-list li > .sd-btn {
+  .sd-onboarding-step {
+    grid-template-columns: auto 1fr;
+  }
+
+  .sd-onboarding-step > .sd-btn {
     grid-column: 2;
-    grid-row: auto;
     justify-self: start;
   }
 }

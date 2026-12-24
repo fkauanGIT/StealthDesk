@@ -50,8 +50,8 @@ public class InstallerKeyTests
     var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => UiAgent.StartAsync(app.Server, "PC-LATE", key));
     Assert.Contains("Invalid installer key.", refused.Message);
     await app.OpenAsync("Devices");
-    await Expect(app.Page.Locator("tbody tr").Filter(new() { HasText = "PC-FRONT" }).Locator(".device-status")).ToHaveTextAsync("Online");
-    await Expect(app.Page.Locator("tbody tr").Filter(new() { HasText = "PC-LATE" })).ToHaveCountAsync(0);
+    await Expect(app.Page.Locator(".sd-device-card").Filter(new() { HasText = "PC-FRONT" }).Locator(".sd-device-card-state")).ToHaveTextAsync("Online");
+    await Expect(app.Page.Locator(".sd-device-card").Filter(new() { HasText = "PC-LATE" })).ToHaveCountAsync(0);
   }
 
   private static ILocator Dialog(UiApp app) => app.Page.Locator(".sd-dialog");

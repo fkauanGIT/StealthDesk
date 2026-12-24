@@ -133,7 +133,10 @@ public sealed class UiAgent : IAsyncDisposable
   {
     DeviceId = DeviceId,
     MachineName = MachineName,
-    AgentVersion = "0.4.0",
+    // 0.0.0 is the server's "don't flag as outdated" version (its rule is 0.0.0 < agent < server): the deployment
+    // image's server version isn't known here, so this keeps the test agent reading as a plain online device rather
+    // than an outdated one, whatever version the server was built at.
+    AgentVersion = "0.0.0",
     Platform = DevicePlatform.Windows,
     OsDescription = "Microsoft Windows 11 Pro",
     OsArchitecture = System.Runtime.InteropServices.Architecture.X64,

@@ -25,6 +25,7 @@ public abstract class AccountTestContext : BunitContext
     Services.AddSingleton<ThemeState>();
     Services.AddSingleton<StealthDesk.Web.Client.ServerAdministration.IServerAlerts>(Alerts);
     Services.AddSingleton<StealthDesk.Web.Client.DeviceGroups.DeviceGroupApi>();
+    Services.AddSingleton<StealthDesk.Web.Client.Onboarding.OnboardingApi>();
   }
 
   /// <summary>The server's alert as the layout reads it; none unless a test sets one.</summary>

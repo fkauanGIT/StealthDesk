@@ -81,6 +81,9 @@ public static class Routes
   public static string InstallerKey(Guid id) => $"{InstallerKeys}/{id}";
   public static string InstallerKeyUsages(Guid id) => $"{InstallerKeys}/{id}/usages";
 
+  /// <summary>A tenant's getting-started progress (<c>?tenantId=</c>), for the devices page's onboarding.</summary>
+  public const string Onboarding = "/api/v1/onboarding";
+
   /// <summary>A tenant's device groups (<c>?tenantId=</c>) and their devices.</summary>
   public const string DeviceGroups = "/api/v1/device-groups";
   public static string DeviceGroup(Guid id) => $"{DeviceGroups}/{id}";

@@ -1,0 +1,121 @@
+@* One device as a card for the grid view: status, three usage meters, who's signed in, and quick actions. *@
+<article class="sd-device-card @(Device.IsOnline ? null : "sd-device-card--offline")">
+    <header class="sd-device-card-head">
+        <span class="sd-device-dot sd-device-dot--@DotTone" aria-hidden="true"></span>
+        <div class="sd-device-card-id">
+            <a href="devices/@Device.Id" class="sd-device-card-name">@Name</a>
+            <span class="sd-device-card-os">@Device.OsDescription</span>
+        </div>
+        <span class="sd-device-card-state sd-device-card-state--@StateTone">@StateText</span>
+    </header>
+
+    <div class="sd-device-card-meters">
+        <div class="sd-metric">
+            <span class="sd-metric-label">CPU</span>
+            <span class="sd-metric-value">@(Device.IsOnline ? DeviceFormat.Percent(Device.CpuLoad) : DeviceFormat.Missing)</span>
+            @if (Device.IsOnline)
+            {
+                <SdMeter Label="CPU use" Value="Device.CpuLoad" />
+            }
+            else
+            {
+                <span class="sd-metric-track-empty" aria-hidden="true"></span>
+            }
+            <span class="sd-metric-sub">@Device.CpuCores cores</span>
+        </div>
+
+        <div class="sd-metric">
+            <span class="sd-metric-label">Memory</span>
+            <span class="sd-metric-value">@(Device.IsOnline ? DeviceFormat.Percent(DeviceFormat.Share(Device.MemoryUsedGb, Device.MemoryTotalGb)) : DeviceFormat.Missing)</span>
+            @if (Device.IsOnline)
+            {
+                <SdMeter Label="Memory use" Value="DeviceFormat.Share(Device.MemoryUsedGb, Device.MemoryTotalGb)" />
+            }
+            else
+            {
+                <span class="sd-metric-track-empty" aria-hidden="true"></span>
+            }
+            <span class="sd-metric-sub">@MemorySub</span>
+        </div>
+
+        <div class="sd-metric">
+            <span class="sd-metric-label">Storage</span>
+            <span class="sd-metric-value">@(Device.StorageTotalGb > 0 ? DeviceFormat.Percent(DeviceFormat.Share(Device.StorageUsedGb, Device.StorageTotalGb)) : DeviceFormat.Missing)</span>
+            @if (Device.StorageTotalGb > 0)
+            {
+                <SdMeter Label="Storage use" Value="DeviceFormat.Share(Device.StorageUsedGb, Device.StorageTotalGb)" />
+            }
+            else
+            {
+                <span class="sd-metric-track-empty" aria-hidden="true"></span>
+            }
+            <span class="sd-metric-sub">@DeviceFormat.Usage(Device.StorageUsedGb, Device.StorageTotalGb)</span>
+        </div>
+    </div>
+
+    <footer class="sd-device-card-foot">
+        @if (Device.IsOnline)
+        {
+            <span class="sd-device-card-user">@(Device.LoggedOnUsers.Count == 0 ? "No one signed in" : string.Join(", ", Device.LoggedOnUsers))</span>
+            <div class="sd-device-card-actions">
+                <AuthorizeView Policy="@RemotePolicy">
+                    <a class="sd-card-action" href="devices/@Device.Id/remote-control" title="Remote control" aria-label="Remote control @Name">
+                        <SdIcon Name="IconName.Monitor" Size="18" />
+                    </a>
+                </AuthorizeView>
+                <AuthorizeView Policy="@TerminalPolicy">
+                    <a class="sd-card-action" href="devices/@Device.Id/terminal" title="Terminal" aria-label="Terminal on @Name">
+                        <SdIcon Name="IconName.Terminal" Size="18" />
+                    </a>
+                </AuthorizeView>
+                <AuthorizeView Policy="@FilesPolicy">
+                    <a class="sd-card-action" href="devices/@Device.Id/files" title="Files" aria-label="Files on @Name">
+                        <SdIcon Name="IconName.Folder" Size="18" />
+                    </a>
+                </AuthorizeView>
+            </div>
+        }
+        else
+        {
+            <span class="sd-device-card-user">Seen @DeviceFormat.LastSeen(Device.LastSeen)</span>
+            <AuthorizeView Policy="@WakePolicy">
+                <a class="sd-card-action sd-card-action--labelled" href="devices/@Device.Id" title="Wake @Name">
+                    <SdIcon Name="IconName.Wake" Size="16" />
+                    Wake
+                </a>
+            </AuthorizeView>
+        }
+    </footer>
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public DeviceSummary Device { get; set; } = default!;
+
+    private static readonly string RemotePolicy = PermissionPolicies.For(PermissionNames.DeviceRemoteControlConnect);
+    private static readonly string TerminalPolicy = PermissionPolicies.For(PermissionNames.DeviceTerminalUse);
+    private static readonly string FilesPolicy = PermissionPolicies.For(PermissionNames.DeviceFileManagerRead);
+    private static readonly string WakePolicy = PermissionPolicies.For(PermissionNames.DeviceWakeSend);
+
+    private string Name => string.IsNullOrWhiteSpace(Device.Alias) ? Device.Name : Device.Alias;
+
+    private bool FailedUpdate => Device.FailedUpdate is not null;
+
+    // The dot and the corner label say the same thing in two ways: colour for a glance, words for certainty.
+    private string DotTone => FailedUpdate ? "danger" : Device.IsOutdated ? "warning" : Device.IsOnline ? "online" : "offline";
+
+    private string StateTone => FailedUpdate ? "danger" : Device.IsOutdated ? "warning" : Device.IsOnline ? "online" : "offline";
+
+    private string StateText => (Device.IsOnline, FailedUpdate, Device.IsOutdated) switch
+    {
+        (_, true, _) => "Update failed",
+        (true, _, true) => "Outdated",
+        (true, _, _) => "Online",
+        (false, _, true) => "Offline · Outdated",
+        _ => "Offline",
+    };
+
+    private string MemorySub => Device.IsOnline
+        ? DeviceFormat.Usage(Device.MemoryUsedGb, Device.MemoryTotalGb)
+        : Device.MemoryTotalGb > 0 ? $"{DeviceFormat.Gigabytes(Device.MemoryTotalGb)} GB" : DeviceFormat.Missing;
+}

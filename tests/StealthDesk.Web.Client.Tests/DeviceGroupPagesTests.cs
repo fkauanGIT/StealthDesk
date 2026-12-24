@@ -128,11 +128,11 @@ public class DeviceGroupPagesTests : AccountTestContext
     Api.RespondWith(new[] { Device("SALES-PC", Sales), Device("HR-PC", Hr), Device("LOOSE-PC") });
     Api.RespondWith(Groups());
     var page = RenderPage<Pages.Home>();
-    page.WaitForAssertion(() => Assert.Equal(3, page.FindAll("tbody tr").Count));
+    page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".sd-device-card").Count));
 
     Input(page, "Group").Change(Sales.ToString());
 
-    Assert.Equal(["SALES-PC"], page.FindAll("tbody tr a").Select(x => x.TextContent.Trim()));
+    Assert.Equal(["SALES-PC"], page.FindAll(".sd-device-card-name").Select(x => x.TextContent.Trim()));
   }
 
   [Fact]
@@ -143,7 +143,7 @@ public class DeviceGroupPagesTests : AccountTestContext
 
     var page = RenderPage<Pages.Home>();
 
-    page.WaitForAssertion(() => Assert.Single(page.FindAll("tbody tr")));
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-device-card")));
     Assert.DoesNotContain(page.FindAll("label"), x => x.TextContent.Trim() == "Group");
     Assert.DoesNotContain(Api.Requests, x => x.Contains(Routes.DeviceGroups, StringComparison.Ordinal));
   }
