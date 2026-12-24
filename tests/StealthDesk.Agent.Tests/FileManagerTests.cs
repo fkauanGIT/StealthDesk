@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Microsoft.Extensions.Logging.Abstractions;
 using StealthDesk.Agent.Core.Files;
 
@@ -116,6 +117,59 @@ public class FileManagerTests : IDisposable
     Assert.False(result.Accepted);
     Assert.Equal(expectedError, result.Error);
     Assert.Empty(Directory.GetDirectories(_root));
+  }
+
+  [Fact]
+  public async Task ReadFile_ReadsAFileAnotherProcessHasOpenForWriting()
+  {
+    var path = Path.Combine(_root, "busy.log");
+    // Another program holds a write handle and shares only reading, the way a logger keeps today's file open.
+    await using var writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+    await writer.WriteAsync(new byte[] { 1, 2, 3 }, Cancel);
+    await writer.FlushAsync(Cancel);
+
+    var bytes = await Collect(_files.ReadFile(path, Cancel));
+
+    Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
+  }
+
+  [Fact]
+  public async Task ZipDirectory_SkipsAFileItCannotRead_AndStillZipsTheRest()
+  {
+    await File.WriteAllTextAsync(Path.Combine(_root, "good.txt"), "hello", Cancel);
+    var locked = Path.Combine(_root, "locked.bin");
+    await File.WriteAllBytesAsync(locked, [9], Cancel);
+    // Held with no sharing at all, so even a shared-read open can't touch it.
+    await using var exclusive = new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+    var prepared = _files.PrepareDownload(_root); // a directory → a zip
+
+    Assert.True(prepared.Exists);
+    try
+    {
+      using var zip = ZipFile.OpenRead(prepared.SourcePath);
+      var names = zip.Entries.Select(x => x.FullName).ToList();
+      Assert.Contains("good.txt", names);
+      Assert.DoesNotContain("locked.bin", names);
+    }
+    finally
+    {
+      if (prepared.IsTemporary)
+      {
+        File.Delete(prepared.SourcePath);
+      }
+    }
+  }
+
+  private static async Task<byte[]> Collect(IAsyncEnumerable<byte[]> chunks)
+  {
+    using var buffer = new MemoryStream();
+    await foreach (var chunk in chunks)
+    {
+      buffer.Write(chunk);
+    }
+
+    return buffer.ToArray();
   }
 
   private static async IAsyncEnumerable<byte[]> Chunks(params byte[][] chunks)
