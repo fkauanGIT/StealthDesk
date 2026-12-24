@@ -154,17 +154,68 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
     }
   }
 
-  private static void AddDirectoryToZip(ZipArchive archive, string directoryPath, string entryPrefix)
+  private void AddDirectoryToZip(ZipArchive archive, string directoryPath, string entryPrefix)
   {
-    foreach (var filePath in Directory.EnumerateFiles(directoryPath))
+    foreach (var filePath in SafeEnumerate(() => Directory.EnumerateFiles(directoryPath), directoryPath))
     {
-      var entryName = $"{entryPrefix}{Path.GetFileName(filePath)}";
-      archive.CreateEntryFromFile(filePath, entryName, CompressionLevel.Fastest);
+      if (IsReparsePoint(filePath))
+      {
+        continue; // a junction or symlink: don't follow it, and don't fail the whole zip over it
+      }
+
+      try
+      {
+        // Open the source first: if it can't be read, no empty entry is left in the archive for it.
+        using var source = OpenSharedRead(filePath);
+        var entry = archive.CreateEntry($"{entryPrefix}{Path.GetFileName(filePath)}", CompressionLevel.Fastest);
+        using var target = entry.Open();
+        source.CopyTo(target);
+      }
+      catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+      {
+        // One unreadable file (locked, denied, vanished mid-zip) is skipped, not fatal to the whole download.
+        logger.LogDebug(ex, "Skipped {Path} while zipping.", filePath);
+      }
     }
 
-    foreach (var subdirectoryPath in Directory.EnumerateDirectories(directoryPath))
+    foreach (var subdirectoryPath in SafeEnumerate(() => Directory.EnumerateDirectories(directoryPath), directoryPath))
     {
+      if (IsReparsePoint(subdirectoryPath))
+      {
+        continue;
+      }
+
       AddDirectoryToZip(archive, subdirectoryPath, $"{entryPrefix}{Path.GetFileName(subdirectoryPath)}/");
+    }
+  }
+
+  // Open for reading even when another program holds the file open for writing (a log being appended, a database),
+  // or is deleting it: read what's there now instead of throwing a sharing violation. Same reason remote logs does it.
+  private static FileStream OpenSharedRead(string path) =>
+    new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+  private IEnumerable<string> SafeEnumerate(Func<IEnumerable<string>> enumerate, string directoryPath)
+  {
+    try
+    {
+      return [.. enumerate()]; // materialize inside the try: enumeration throws while iterating, not when called
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+    {
+      logger.LogDebug(ex, "Couldn't list {Path} while zipping.", directoryPath);
+      return [];
+    }
+  }
+
+  private static bool IsReparsePoint(string path)
+  {
+    try
+    {
+      return File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+    {
+      return true; // can't even read its attributes: leave it out rather than risk a cycle or a throw
     }
   }
 
@@ -182,7 +233,7 @@ public sealed class FileManager(ILogger<FileManager> logger) : IFileManager
 
   public async IAsyncEnumerable<byte[]> ReadFile(string path, [EnumeratorCancellation] CancellationToken cancellationToken)
   {
-    await using var stream = File.OpenRead(path);
+    await using var stream = OpenSharedRead(path);
     var buffer = new byte[ChunkSizeBytes];
     int read;
     while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
