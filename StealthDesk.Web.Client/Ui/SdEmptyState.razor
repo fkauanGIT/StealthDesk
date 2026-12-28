@@ -4,6 +4,10 @@
     {
         <span class="sd-empty-body">@ChildContent</span>
     }
+    @if (Action is not null)
+    {
+        <div class="sd-empty-action">@Action</div>
+    }
 </div>
 
 @code {
@@ -12,4 +16,8 @@
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    // An optional way out of the empty state, such as clearing a filter that hid everything.
+    [Parameter]
+    public RenderFragment? Action { get; set; }
 }

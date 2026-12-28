@@ -989,6 +989,10 @@ a.sd-btn:hover {
   color: var(--sd-text-muted);
 }
 
+.sd-empty-action {
+  margin-top: var(--sd-space-2);
+}
+
 .sd-loading {
   display: flex;
   align-items: center;
@@ -1406,16 +1410,36 @@ a.sd-btn:hover {
   color: var(--sd-text-muted);
 }
 
+/* Connectivity is the primary fact, so the status column stacks "Online/Offline" above any version badge. */
+.sd-device-card-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sd-space-1);
+}
+
 .sd-device-card-state {
-  font-size: var(--sd-text-xs);
-  font-weight: 500;
+  font-size: var(--sd-text-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .sd-device-card-state--online { color: var(--sd-online-text); }
-.sd-device-card-state--warning { color: var(--sd-warning-text); }
-.sd-device-card-state--danger { color: var(--sd-danger-text); }
 .sd-device-card-state--offline { color: var(--sd-text-muted); }
+
+/* A version problem (outdated / failed update) rides as its own badge, never replacing the connectivity word. */
+.sd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--sd-space-2);
+  border-radius: var(--sd-radius-pill);
+  font-size: var(--sd-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sd-badge--warning { background: var(--sd-warning-soft); color: var(--sd-warning-text); }
+.sd-badge--danger { background: var(--sd-danger-soft); color: var(--sd-danger-text); }
 
 .sd-device-card-meters {
   display: grid;
@@ -1550,6 +1574,7 @@ a.sd-btn:hover {
   margin: 0;
   padding: 0;
   list-style: none;
+  counter-reset: step;
 }
 
 .sd-onboarding-step {
@@ -1558,6 +1583,7 @@ a.sd-btn:hover {
   align-items: center;
   gap: var(--sd-space-2) var(--sd-space-4);
   padding: var(--sd-space-5) 0;
+  counter-increment: step;
 }
 
 .sd-onboarding-step + .sd-onboarding-step {
@@ -1565,11 +1591,21 @@ a.sd-btn:hover {
 }
 
 .sd-step-marker {
-  width: 12px;
-  height: 12px;
-  transform: rotate(45deg);
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   border: 1.5px solid var(--sd-border-strong);
-  border-radius: 2px;
+  border-radius: var(--sd-radius-sm);
+  color: var(--sd-text-muted);
+  font-size: var(--sd-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The step's number, so a pending step reads as "to do" rather than decoration. */
+.sd-step-marker::before {
+  content: counter(step);
 }
 
 .sd-step-text {
@@ -1584,9 +1620,14 @@ a.sd-btn:hover {
 }
 
 /* A finished step: the diamond fills green and the action is replaced by a quiet "Done". */
+/* A finished step fills green; the number gives way, and the "Done" label carries the check. */
 .sd-step-marker--done {
   background: var(--sd-online);
   border-color: var(--sd-online);
+}
+
+.sd-step-marker--done::before {
+  content: "";
 }
 
 .sd-onboarding-step--done .sd-step-text > strong {
@@ -1615,6 +1656,57 @@ a.sd-btn:hover {
 }
 
 .sd-onboarding-skip:hover {
+  color: var(--sd-text);
+  text-decoration: underline;
+}
+
+/* A one-line nudge on the devices screen: the bridge to the separate onboarding screen, never the checklist itself. */
+.sd-setup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-3);
+  margin-bottom: var(--sd-space-5);
+  padding: var(--sd-space-2) var(--sd-space-3) var(--sd-space-2) var(--sd-space-5);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-pill);
+  background: var(--sd-surface);
+  font-size: var(--sd-text-sm);
+  font-weight: 500;
+}
+
+.sd-setup-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-2);
+}
+
+.sd-setup-banner-continue {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--sd-space-4);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-pill);
+  background: transparent;
+  color: var(--sd-text);
+  font: 600 var(--sd-text-sm) var(--sd-font);
+  cursor: pointer;
+}
+
+.sd-setup-banner-continue:hover {
+  background: var(--sd-raised);
+}
+
+.sd-onboarding-dismiss {
+  border: none;
+  background: transparent;
+  color: var(--sd-text-muted);
+  font: 500 var(--sd-text-sm) var(--sd-font);
+  cursor: pointer;
+}
+
+.sd-onboarding-dismiss:hover {
   color: var(--sd-text);
   text-decoration: underline;
 }

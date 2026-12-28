@@ -1,8 +1,11 @@
 using System.Net;
+using System.Security.Claims;
 using Microsoft.Extensions.DependencyInjection;
 using StealthDesk.Contracts;
 using StealthDesk.Contracts.Devices;
+using StealthDesk.Contracts.Onboarding;
 using StealthDesk.Contracts.Permissions;
+using StealthDesk.Web.Client.Accounts;
 using StealthDesk.Web.Client.Devices;
 using StealthDesk.Web.Client.Pages;
 
@@ -249,6 +252,72 @@ public class HomeTests : BunitContext
 
     Assert.Equal(2, page.FindAll(".sd-device-card").Count);
     Assert.DoesNotContain("HEALTHY", page.Find(".sd-device-grid").TextContent);
+  }
+
+  [Fact]
+  public void SetupBanner_NudgesToFinish_WithoutShowingTheChecklistOnTheGrid()
+  {
+    _auth.SetClaims(new Claim(ServerAuthenticationState.TenantIdClaim, Guid.NewGuid().ToString()));
+    _api.RespondWith(new[] { SampleDevices.Sample("PC") });
+    _api.Respond(HttpStatusCode.OK, new OnboardingStatus { HasDevice = true });
+
+    var page = Render<Home>();
+
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-setup-banner")));
+    Assert.Contains("1 of 3 done", page.Find(".sd-setup-banner").TextContent);
+    // The devices screen stays: the checklist is on its own screen, not here.
+    Assert.Single(page.FindAll(".sd-device-card"));
+    Assert.Empty(page.FindAll(".sd-onboarding"));
+  }
+
+  [Fact]
+  public void Continue_OpensTheOnboardingScreen_AndBackReturnsToDevices()
+  {
+    _auth.SetClaims(new Claim(ServerAuthenticationState.TenantIdClaim, Guid.NewGuid().ToString()));
+    _api.RespondWith(new[] { SampleDevices.Sample("PC") });
+    _api.Respond(HttpStatusCode.OK, new OnboardingStatus { HasDevice = true });
+    var page = Render<Home>();
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-setup-banner")));
+
+    page.Find(".sd-setup-banner-continue").Click();
+
+    // Onboarding screen only: no devices, no banner.
+    Assert.Single(page.FindAll(".sd-onboarding"));
+    Assert.Empty(page.FindAll(".sd-device-card"));
+    Assert.Empty(page.FindAll(".sd-setup-banner"));
+
+    page.FindAll(".sd-onboarding-skip").Single(x => x.TextContent.Contains("Back to devices", StringComparison.Ordinal)).Click();
+
+    Assert.Single(page.FindAll(".sd-device-card"));
+    Assert.Empty(page.FindAll(".sd-onboarding"));
+  }
+
+  [Fact]
+  public void SetupBanner_IsGone_OnceEveryStepIsDone()
+  {
+    _auth.SetClaims(new Claim(ServerAuthenticationState.TenantIdClaim, Guid.NewGuid().ToString()));
+    _api.RespondWith(new[] { SampleDevices.Sample("PC") });
+    _api.Respond(HttpStatusCode.OK, new OnboardingStatus { HasDevice = true, HasTeam = true, HasPermissions = true });
+
+    var page = Render<Home>();
+
+    page.WaitForAssertion(() => Assert.Contains(_api.Requests, r => r.Contains("onboarding", StringComparison.Ordinal)));
+    Assert.Empty(page.FindAll(".sd-setup-banner"));
+    Assert.Empty(page.FindAll(".sd-onboarding"));
+  }
+
+  [Fact]
+  public void SetupBanner_CanBeDismissed()
+  {
+    _auth.SetClaims(new Claim(ServerAuthenticationState.TenantIdClaim, Guid.NewGuid().ToString()));
+    _api.RespondWith(new[] { SampleDevices.Sample("PC") });
+    _api.Respond(HttpStatusCode.OK, new OnboardingStatus { HasDevice = true });
+    var page = Render<Home>();
+    page.WaitForAssertion(() => Assert.Single(page.FindAll(".sd-setup-banner")));
+
+    page.Find(".sd-onboarding-dismiss").Click();
+
+    Assert.Empty(page.FindAll(".sd-setup-banner"));
   }
 
   [Fact]
