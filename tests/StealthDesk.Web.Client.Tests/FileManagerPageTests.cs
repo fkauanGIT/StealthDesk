@@ -198,6 +198,26 @@ public class FileManagerPageTests : BunitContext
   }
 
   [Fact]
+  public void AnUploadTheServerAnswers404_DoesNotClaimTheDeviceWentOffline_NorThatTheNameExists()
+  {
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: true));
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("input[type=file]")));
+
+    // A 404 here carries no problem details: the device is unknown or off-limits, not offline. The page must not
+    // dress it up as "went offline" or as the old fixed "a file with that name already exists".
+    _api.Respond(HttpStatusCode.NotFound);
+    page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("hi", "note.txt"));
+
+    page.WaitForAssertion(() => Assert.Contains("isn't available", page.Markup));
+    Assert.DoesNotContain("went offline", page.Markup);
+    Assert.DoesNotContain("a file with that name already exists", page.Markup.ToLowerInvariant());
+  }
+
+  [Fact]
   public void TheNewFolderButton_ShowsOnlyWithTheUploadPermission()
   {
     _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: false));
