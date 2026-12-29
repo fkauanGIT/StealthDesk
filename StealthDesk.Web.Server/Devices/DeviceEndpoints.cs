@@ -260,6 +260,13 @@ public static class DeviceEndpoints
         var outcome = transfer.Outcome;
         if (await Task.WhenAny(pump, outcome) == pump)
         {
+          // A streamed upload carries no Content-Length, so the up-front check above can't catch it; the pump is where
+          // an over-limit body is stopped. Answer 413 at once rather than wait on an agent whose pull is already failing.
+          if (!await pump)
+          {
+            return Results.Problem("The file is larger than the server allows.", statusCode: StatusCodes.Status413PayloadTooLarge);
+          }
+
           // Every byte is through (or the body failed); let the agent finish writing to disk and report.
           await outcome.WaitAsync(reportWait.Token);
         }
@@ -504,7 +511,9 @@ public static class DeviceEndpoints
   /// transfer the moment the body does (success, a size violation, or a read failure), and never blocks forever
   /// on a refused or abandoned transfer: writing is cancelled the moment <paramref name="transfer"/> is disposed.
   /// </summary>
-  private static async Task PumpUploadAsync(Stream body, FileTransferSink transfer, long maxSize, CancellationToken cancellationToken)
+  // Feeds the request body into the transfer. Returns false when the body ran past the size limit, so the caller can
+  // answer 413 at once; true when it finished (or failed for another reason, which the agent's own report surfaces).
+  private static async Task<bool> PumpUploadAsync(Stream body, FileTransferSink transfer, long maxSize, CancellationToken cancellationToken)
   {
     using var writeLimit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, transfer.Done);
     var buffer = new byte[64 * 1024];
@@ -518,7 +527,7 @@ public static class DeviceEndpoints
         if (maxSize > 0 && total > maxSize)
         {
           transfer.Writer.TryComplete(new InvalidOperationException("The upload is larger than the server's transfer limit."));
-          return;
+          return false;
         }
 
         await transfer.Writer.WriteAsync(buffer[..read], writeLimit.Token);
@@ -530,6 +539,8 @@ public static class DeviceEndpoints
     {
       transfer.Writer.TryComplete(ex);
     }
+
+    return true;
   }
 
   // The build hands out an agent whose version matches this server's, so an older agent is behind.
