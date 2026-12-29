@@ -31,6 +31,11 @@ internal sealed class FakeApi : HttpMessageHandler
 
   private readonly System.Collections.Concurrent.ConcurrentQueue<string> _bodies = new();
 
+  /// <summary>For each request, in order, whether it opted into browser request streaming.</summary>
+  public IReadOnlyList<bool> Streamed => [.. _streamed];
+
+  private readonly System.Collections.Concurrent.ConcurrentQueue<bool> _streamed = new();
+
   public void RespondWith<T>(T body) =>
     Send(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(body) });
 
@@ -49,6 +54,8 @@ internal sealed class FakeApi : HttpMessageHandler
   {
     _requests.Enqueue($"{request.Method} {request.RequestUri!.PathAndQuery}");
     _bodies.Enqueue(request.Content?.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult() ?? string.Empty);
+    _streamed.Enqueue(((IDictionary<string, object?>)request.Options)
+      .Any(x => x.Key.Contains("Streaming", StringComparison.OrdinalIgnoreCase) && x.Value is true));
     lock (_gate)
     {
       if (_ready.TryDequeue(out var next))

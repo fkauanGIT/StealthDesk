@@ -7,6 +7,7 @@
 @inject DeviceStore Store
 @inject HttpClient Http
 @inject FileUploadClient Uploads
+@inject IUploadStreaming Streaming
 @inject ILiveUpdates Live
 @inject IDeviceHub Hub
 
@@ -232,7 +233,19 @@ else
             var file = args.File;
             await using var stream = file.OpenReadStream(long.MaxValue);
             using var content = new StreamContent(stream);
-            using var response = await Uploads.Client.PostAsync(Routes.DeviceFileUpload(Id, listing.Path, file.Name, overwrite: false), content);
+            using var request = new HttpRequestMessage(HttpMethod.Post, Routes.DeviceFileUpload(Id, listing.Path, file.Name, overwrite: false))
+            {
+                Content = content,
+            };
+            // Stream the body straight from the browser where the connection allows it, instead of reading the whole
+            // file into a JavaScript array first. A streamed request carries no Content-Length, so the server enforces
+            // the size limit as the bytes arrive rather than up front.
+            if (await Streaming.CanStreamAsync())
+            {
+                request.SetBrowserRequestStreamingEnabled(true);
+            }
+
+            using var response = await Uploads.Client.SendAsync(request);
             if (response.IsSuccessStatusCode)
             {
                 await LoadAsync(listing.Path);

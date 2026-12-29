@@ -347,6 +347,27 @@ public class FileManagerEndpointTests
   }
 
   [Fact]
+  public async Task Upload_WithoutAContentLength_IsRejectedWhenItRunsPastTheLimit()
+  {
+    using var server = (await ServerHost.OnPostgresAsync()).With("FileManager:MaxUploadSizeBytes", "1000");
+    var callbacks = new FileUploadAgent();
+    await using var agent = await TestAgent.ConnectAsync(server, callbacks: callbacks);
+    callbacks.Channel = agent.Channel;
+    var deviceId = Guid.NewGuid();
+    Assert.True((await agent.ReportAsync(TestAgent.Report(deviceId))).Accepted);
+    var client = await ClientForAsync(server, "tech-ul7@example.com", (server, user) =>
+      TestPermissions.AssignAsync(server, user, PermissionNames.DeviceFileManagerWrite, PermissionScopeKind.Tenant, user.TenantId));
+
+    // No Content-Length, the way a streamed browser upload arrives, so the up-front size check can't catch it. The
+    // body is well past the 1000-byte limit, so the pump has to stop it mid-stream.
+    using var content = new ChunkedContent(RandomNumberGenerator.GetBytes(5000));
+    var response = await client.PostAsync(Routes.DeviceFileUpload(deviceId, @"C:\", "big.bin", overwrite: false), content, Cancel);
+
+    Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    Assert.Null(callbacks.Received); // the agent never received a whole file
+  }
+
+  [Fact]
   public async Task CreateDirectory_WithoutThePermission_IsNotFound()
   {
     using var server = await ServerHost.OnPostgresAsync();
@@ -545,6 +566,18 @@ public class FileManagerEndpointTests
       {
         await Channel!.Server.ReportUploadResult(transferId, Failure);
       }
+    }
+  }
+
+  /// <summary>Sends its bytes with no Content-Length (chunked), the way a streamed browser upload reaches the server.</summary>
+  private sealed class ChunkedContent(byte[] bytes) : HttpContent
+  {
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(bytes).AsTask();
+
+    protected override bool TryComputeLength(out long length)
+    {
+      length = 0;
+      return false;
     }
   }
 

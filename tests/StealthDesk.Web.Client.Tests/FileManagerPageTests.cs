@@ -14,6 +14,7 @@ public class FileManagerPageTests : BunitContext
   private readonly FakeApi _api = new();
   private readonly FakeDeviceHub _hub = new();
   private readonly FakeLiveUpdates _live = new();
+  private readonly FakeUploadStreaming _streaming = new();
   private readonly Guid _deviceId = Guid.NewGuid();
 
   public FileManagerPageTests()
@@ -23,6 +24,7 @@ public class FileManagerPageTests : BunitContext
     Services.AddSingleton<DeviceStore>();
     Services.AddSingleton<ILiveUpdates>(_live);
     Services.AddSingleton<IDeviceHub>(_hub);
+    Services.AddSingleton<IUploadStreaming>(_streaming);
     AddAuthorization();
     _live.Become(LiveState.Live);
   }
@@ -115,6 +117,46 @@ public class FileManagerPageTests : BunitContext
 
     page.WaitForAssertion(() => Assert.Contains("note.txt", page.Markup));
     Assert.Contains(_api.Requests, x => x.StartsWith("POST", StringComparison.Ordinal) && x.Contains("/files/upload"));
+  }
+
+  [Fact]
+  public void AnUpload_StreamsStraightToTheServer_WhenTheBrowserSupportsIt()
+  {
+    _streaming.CanStream = true;
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: true));
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("input[type=file]")));
+
+    _api.Respond(HttpStatusCode.OK);
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+    page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("hello", "note.txt"));
+
+    page.WaitForAssertion(() => Assert.Contains(_api.Requests, x => x.Contains("/files/upload")));
+    var upload = _api.Requests.Zip(_api.Streamed).Single(x => x.First.Contains("/files/upload"));
+    Assert.True(upload.Second); // the request opted into browser streaming, so the file isn't buffered whole first
+  }
+
+  [Fact]
+  public void AnUpload_BuffersAsBefore_WhenTheBrowserCannotStream()
+  {
+    _streaming.CanStream = false;
+    _hub.Actions = GatewayReply.Accept(new DeviceActions(UseTerminal: false, BrowseFiles: true, UploadFiles: true));
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("input[type=file]")));
+
+    _api.Respond(HttpStatusCode.OK);
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+    page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("hello", "note.txt"));
+
+    page.WaitForAssertion(() => Assert.Contains(_api.Requests, x => x.Contains("/files/upload")));
+    var upload = _api.Requests.Zip(_api.Streamed).Single(x => x.First.Contains("/files/upload"));
+    Assert.False(upload.Second);
   }
 
   [Fact]
@@ -268,4 +310,11 @@ public class FileManagerPageTests : BunitContext
     Name = "FRONT-DESK",
     IsOnline = true,
   };
+
+  private sealed class FakeUploadStreaming : IUploadStreaming
+  {
+    public bool CanStream { get; set; }
+
+    public Task<bool> CanStreamAsync() => Task.FromResult(CanStream);
+  }
 }
