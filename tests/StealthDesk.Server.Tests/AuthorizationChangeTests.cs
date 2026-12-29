@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using StealthDesk.Contracts.AuthorizationLogs;
 using StealthDesk.Contracts.Permissions;
@@ -129,7 +131,11 @@ public class AuthorizationChangeTests
   [InlineData(true)]
   public async Task Cleanup_RemovesEntriesOlderThanTheRetention(bool postgres)
   {
-    using var server = postgres ? await ServerHost.OnPostgresAsync() : ServerHost.InMemory();
+    // Only the explicit CleanAsync below should run. The hosted cleanup's own start-up pass otherwise races it: on
+    // Postgres the server's slower start lets that pass land after the entries are added, so it removes them first
+    // and the explicit call then finds nothing. Dropping the background services leaves the singleton for CleanAsync.
+    using var server = (postgres ? await ServerHost.OnPostgresAsync() : ServerHost.InMemory())
+      .WithServices(services => services.RemoveAll<IHostedService>());
     var now = DateTimeOffset.UtcNow;
     var kept = await AddEntriesAsync(server, now.AddDays(-400), now.AddDays(-366), now.AddDays(-10));
 
