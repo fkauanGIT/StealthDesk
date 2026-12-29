@@ -252,12 +252,13 @@ else
             }
             else
             {
-                // Prefer the device's own reason (an invalid name, a full disk) over a message guessed from the status.
+                // A refusal (409) always carries the device's own reason, which we show; the rest is a fallback for
+                // a bodyless status, so it must not guess a reason the server never gave (a 404 here means the device
+                // is unknown or off-limits, not that it went offline).
                 uploadError = await ProblemDetailAsync(response) ?? response.StatusCode switch
                 {
-                    HttpStatusCode.Conflict => "A file with that name already exists.",
                     HttpStatusCode.RequestEntityTooLarge => "The file is larger than the server allows.",
-                    HttpStatusCode.NotFound => "The device went offline, or you may not upload here.",
+                    HttpStatusCode.NotFound => "This device isn't available, or you may not upload here.",
                     _ => "Could not upload the file.",
                 };
             }
@@ -320,11 +321,12 @@ else
             }
             else
             {
-                // Prefer the device's own reason (a reserved or invalid name, the folder gone) over a guessed message.
+                // A refusal (409) always carries the device's own reason (a reserved or invalid name, the folder gone),
+                // which we show; the fallback is for a bodyless status and must not guess (a 404 here means the device
+                // is unknown or off-limits, not that it went offline).
                 newFolderError = await ProblemDetailAsync(response) ?? response.StatusCode switch
                 {
-                    HttpStatusCode.Conflict => "Something with that name already exists, or the folder couldn't be created.",
-                    HttpStatusCode.NotFound => "The device went offline, or you may not create folders here.",
+                    HttpStatusCode.NotFound => "This device isn't available, or you may not create folders here.",
                     _ => "Could not create the folder.",
                 };
             }
