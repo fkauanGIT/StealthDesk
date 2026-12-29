@@ -6,7 +6,14 @@
             <a href="devices/@Device.Id" class="sd-device-card-name">@Name</a>
             <span class="sd-device-card-os">@Device.OsDescription</span>
         </div>
-        <span class="sd-device-card-state sd-device-card-state--@StateTone">@StateText</span>
+        <div class="sd-device-card-status">
+            @* The filled/hollow dot already shows online vs offline; the word stays for screen readers only. *@
+            <span class="sd-device-card-state sd-device-card-state--@StateTone sd-visually-hidden">@StateText</span>
+            @if (VersionBadge is not null)
+            {
+                <span class="sd-badge sd-badge--@VersionTone">@VersionBadge</span>
+            }
+        </div>
     </header>
 
     <div class="sd-device-card-meters">
@@ -101,19 +108,17 @@
 
     private bool FailedUpdate => Device.FailedUpdate is not null;
 
-    // The dot and the corner label say the same thing in two ways: colour for a glance, words for certainty.
-    private string DotTone => FailedUpdate ? "danger" : Device.IsOutdated ? "warning" : Device.IsOnline ? "online" : "offline";
+    // The dot and the corner label both say connectivity: colour for a glance, the word for certainty.
+    private string DotTone => Device.IsOnline ? "online" : "offline";
 
-    private string StateTone => FailedUpdate ? "danger" : Device.IsOutdated ? "warning" : Device.IsOnline ? "online" : "offline";
+    private string StateTone => Device.IsOnline ? "online" : "offline";
 
-    private string StateText => (Device.IsOnline, FailedUpdate, Device.IsOutdated) switch
-    {
-        (_, true, _) => "Update failed",
-        (true, _, true) => "Outdated",
-        (true, _, _) => "Online",
-        (false, _, true) => "Offline · Outdated",
-        _ => "Offline",
-    };
+    private string StateText => Device.IsOnline ? "Online" : "Offline";
+
+    // A version problem rides as a separate badge, so it never hides whether the device is reachable.
+    private string? VersionBadge => FailedUpdate ? "Update failed" : Device.IsOutdated ? "Outdated" : null;
+
+    private string VersionTone => FailedUpdate ? "danger" : "warning";
 
     private string MemorySub => Device.IsOnline
         ? DeviceFormat.Usage(Device.MemoryUsedGb, Device.MemoryTotalGb)

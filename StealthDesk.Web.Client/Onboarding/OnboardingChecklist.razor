@@ -1,0 +1,68 @@
+@* The getting-started steps. Each shows a quiet "Done" once complete, or the action that completes it. *@
+<ol class="sd-onboarding-steps">
+    <li class="sd-onboarding-step @(DeviceStepDone ? "sd-onboarding-step--done" : null)">
+        <span class="sd-step-marker @(DeviceStepDone ? "sd-step-marker--done" : null)" aria-hidden="true"></span>
+        <div class="sd-step-text">
+            <strong>Add your first device</strong>
+            <span class="sd-muted">Make an installer key and install the agent on the machine. It shows up here the moment it connects.</span>
+        </div>
+        @if (DeviceStepDone)
+        {
+            <span class="sd-step-done"><SdIcon Name="IconName.Check" Size="16" /> Done</span>
+        }
+        else
+        {
+            <AuthorizeView Policy="@InstallPolicy">
+                <Authorized><a class="sd-btn sd-btn--primary" href="devices/add">Add a device</a></Authorized>
+                <NotAuthorized><span class="sd-muted">Ask someone who can install agents to add one.</span></NotAuthorized>
+            </AuthorizeView>
+        }
+    </li>
+    <AuthorizeView Policy="@InvitePolicy">
+        <li class="sd-onboarding-step @(TeamStepDone ? "sd-onboarding-step--done" : null)">
+            <span class="sd-step-marker @(TeamStepDone ? "sd-step-marker--done" : null)" aria-hidden="true"></span>
+            <div class="sd-step-text">
+                <strong>Bring in your team</strong>
+                <span class="sd-muted">Invite the people who'll look after these devices.</span>
+            </div>
+            @if (TeamStepDone)
+            {
+                <span class="sd-step-done"><SdIcon Name="IconName.Check" Size="16" /> Done</span>
+            }
+            else
+            {
+                <a class="sd-btn sd-btn--secondary" href="invites">Invite people</a>
+            }
+        </li>
+    </AuthorizeView>
+    <AuthorizeView Policy="@PermissionsPolicy">
+        <li class="sd-onboarding-step @(PermissionsStepDone ? "sd-onboarding-step--done" : null)">
+            <span class="sd-step-marker @(PermissionsStepDone ? "sd-step-marker--done" : null)" aria-hidden="true"></span>
+            <div class="sd-step-text">
+                <strong>Decide who can do what</strong>
+                <span class="sd-muted">Give each person the access their work needs, and no more.</span>
+            </div>
+            @if (PermissionsStepDone)
+            {
+                <span class="sd-step-done"><SdIcon Name="IconName.Check" Size="16" /> Done</span>
+            }
+            else
+            {
+                <a class="sd-btn sd-btn--secondary" href="permissions">Review permissions</a>
+            }
+        </li>
+    </AuthorizeView>
+</ol>
+
+@code {
+    [Parameter]
+    public OnboardingStatus? Status { get; set; }
+
+    private static readonly string InstallPolicy = PermissionPolicies.For(PermissionNames.AgentInstall);
+    private static readonly string InvitePolicy = PermissionPolicies.For(PermissionNames.TenantUsersWrite);
+    private static readonly string PermissionsPolicy = PermissionPolicies.For(PermissionNames.TenantPermissionsRead);
+
+    private bool DeviceStepDone => Status?.HasDevice == true;
+    private bool TeamStepDone => Status?.HasTeam == true;
+    private bool PermissionsStepDone => Status?.HasPermissions == true;
+}
