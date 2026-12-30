@@ -1,9 +1,4 @@
-# v1.8.1 — Clearer upload errors
+# vX.Y.Z — Name
 
-## Fixed
-
-- The file manager no longer guesses why an upload or new folder was refused. When the server
-  explains the reason, that explanation is shown as-is; a refusal that would previously be
-  reported as "a file with that name already exists" now carries the server's real message.
-- An upload or new folder that fails because the device can't be reached no longer claims the
-  device "went offline" — it now reads "isn't available".
+What the next release brings, written as each change lands. The heading becomes the release's title: before
+tagging, give it the version, which has to match the tag and Directory.Build.props.
