@@ -412,15 +412,10 @@ public static class DeviceEndpoints
         return Results.Problem("No other device is online on the same network to send the wake packet.", statusCode: StatusCodes.Status409Conflict);
       }
 
-      var sent = false;
-      foreach (var neighborId in neighbors)
-      {
-        foreach (var macAddress in device.MacAddresses)
-        {
-          var result = await agents.CallAsync(neighborId, (agent, token) => agent.SendWakePacket(macAddress, token), cancellationToken);
-          sent |= result.Accepted;
-        }
-      }
+      // Every neighbor is asked at once, each in a single call carrying all of the target's MAC addresses. One
+      // neighbor that never answers then costs one timeout for the whole request, not one per neighbor per MAC.
+      var macAddresses = device.MacAddresses;
+      var sent = await agents.AnyAcceptsAsync(neighbors, (agent, token) => agent.SendWakePacket(macAddresses, token), cancellationToken);
 
       if (!sent)
       {

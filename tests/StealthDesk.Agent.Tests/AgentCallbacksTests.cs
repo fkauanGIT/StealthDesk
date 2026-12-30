@@ -63,10 +63,10 @@ public class AgentCallbacksTests
     await using var services = Build(new FakeChannel(), out _);
     var wake = (FakeWakeSender)services.GetRequiredService<IWakeSender>();
 
-    var reply = await services.GetRequiredService<IAgentCallbacks>().SendWakePacket("00155D012345", Cancel);
+    var reply = await services.GetRequiredService<IAgentCallbacks>().SendWakePacket(["00155D012345", "00155D019999"], Cancel);
 
     Assert.True(reply.Accepted, reply.Error);
-    Assert.Equal(["00155D012345"], wake.Calls);
+    Assert.Equal(["00155D012345", "00155D019999"], wake.Calls);
   }
 
   [Fact]
@@ -76,7 +76,7 @@ public class AgentCallbacksTests
     var wake = (FakeWakeSender)services.GetRequiredService<IWakeSender>();
     wake.NextResult = Outcome.Failure<bool>("The device couldn't send the wake packet.");
 
-    var reply = await services.GetRequiredService<IAgentCallbacks>().SendWakePacket("00155D012345", Cancel);
+    var reply = await services.GetRequiredService<IAgentCallbacks>().SendWakePacket(["00155D012345"], Cancel);
 
     Assert.False(reply.Accepted);
     Assert.Equal("The device couldn't send the wake packet.", reply.Error);

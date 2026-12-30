@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using StealthDesk.Contracts.Messaging;
 using StealthDesk.Contracts.Permissions;
@@ -141,6 +142,56 @@ public class WakeEndpointTests
     Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
   }
 
+  [Fact]
+  public async Task AnUnresponsiveNeighbor_DoesNotCostOneTimeoutPerMacAddress()
+  {
+    // The target has several MAC addresses and one of two online neighbors never answers. The request must still
+    // finish in about one agent-call timeout: all of a target's addresses go in a single call per neighbor, and the
+    // neighbors are asked at once. Serially, one MAC at a time through the deaf neighbor, this would be 5 x 2s.
+    var timeout = TimeSpan.FromSeconds(2);
+    using var server = (await ServerHost.OnPostgresAsync()).With("Gateway:AgentCallTimeout", "00:00:02");
+    var user = await TestAccounts.CreateUserAsync(server, "tech@example.com");
+    await TestPermissions.AssignAsync(server, user, PermissionNames.DeviceWakeSend, PermissionScopeKind.Tenant, user.TenantId);
+
+    string[] macs = ["00155D012345", "00155D019999", "00155D01AAAA", "00155D01BBBB", "00155D01CCCC"];
+    var deviceId = Guid.NewGuid();
+    await server.WithDbAsync(db =>
+    {
+      db.Devices.Add(new DeviceRecord { Id = deviceId, TenantId = user.TenantId, Name = "TARGET-PC", MacAddresses = macs, PublicIpV4 = SharedIp });
+      return db.SaveChangesAsync();
+    });
+
+    var deaf = new SilentWakeAgent();
+    var recorder = new WakeRecordingAgent();
+    await using var deafNeighbor = await TestAgent.ConnectAsync(server, callbacks: deaf);
+    await using var liveNeighbor = await TestAgent.ConnectAsync(server, callbacks: recorder);
+    var deafId = Guid.NewGuid();
+    var liveId = Guid.NewGuid();
+    Assert.True((await deafNeighbor.ReportAsync(TestAgent.Report(deafId, "DEAF-PC"))).Accepted);
+    Assert.True((await liveNeighbor.ReportAsync(TestAgent.Report(liveId, "LIVE-PC"))).Accepted);
+    await server.WithDbAsync(async db =>
+    {
+      foreach (var neighbor in await db.Devices.Where(x => x.Id == deafId || x.Id == liveId).ToListAsync())
+      {
+        neighbor.TenantId = user.TenantId;
+        neighbor.PublicIpV4 = SharedIp;
+      }
+      return await db.SaveChangesAsync();
+    });
+    var client = await SignedInAsync(server, user.Email!);
+
+    var watch = Stopwatch.StartNew();
+    var response = await client.PostAsync(Routes.DeviceWake(deviceId), content: null, Cancel);
+    watch.Stop();
+    deaf.Release();
+
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    Assert.True(deaf.WasCalled, "The unresponsive neighbor was never asked.");
+    // The live neighbor is asked once, carrying every address — not one call per MAC.
+    Assert.Equal(macs, recorder.Requested);
+    Assert.True(watch.Elapsed < 3 * timeout, $"Waking took {watch.Elapsed.TotalSeconds:0.0}s, more than about one timeout.");
+  }
+
   private static async Task<Guid> OfflineTargetAsync(ServerHost server, Guid tenant)
   {
     var deviceId = Guid.NewGuid();
@@ -160,15 +211,32 @@ public class WakeEndpointTests
     return client;
   }
 
-  /// <summary>An agent that accepts any wake packet and remembers the MAC address it was asked to broadcast.</summary>
+  /// <summary>An agent that accepts any wake packet and remembers the MAC addresses it was asked to broadcast.</summary>
   private sealed class WakeRecordingAgent : RefusingAgent
   {
     public List<string> Requested { get; } = [];
 
-    public override Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken)
+    public override Task<GatewayReply<bool>> SendWakePacket(IReadOnlyList<string> macAddresses, CancellationToken cancellationToken)
     {
-      Requested.Add(macAddress);
+      Requested.AddRange(macAddresses);
       return Task.FromResult(GatewayReply.Accept(true));
+    }
+  }
+
+  /// <summary>Takes the wake call and never answers it until the test lets go, like a neighbor that has gone to sleep.</summary>
+  private sealed class SilentWakeAgent : RefusingAgent
+  {
+    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public bool WasCalled { get; private set; }
+
+    public void Release() => _released.TrySetResult();
+
+    public override async Task<GatewayReply<bool>> SendWakePacket(IReadOnlyList<string> macAddresses, CancellationToken cancellationToken)
+    {
+      WasCalled = true;
+      await _released.Task;
+      return GatewayReply.Refuse<bool>("Too late.");
     }
   }
 }
