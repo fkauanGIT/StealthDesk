@@ -810,7 +810,7 @@ public class PermissionMatrixTests
     public override Task<GatewayReply<bool>> ChangePowerState(PowerAction action, CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Accept(true));
 
-    public override Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
+    public override Task<GatewayReply<bool>> SendWakePacket(IReadOnlyList<string> macAddresses, CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Accept(true));
 
     public override Task<GatewayReply<bool>> RetryUpdate(CancellationToken cancellationToken) =>

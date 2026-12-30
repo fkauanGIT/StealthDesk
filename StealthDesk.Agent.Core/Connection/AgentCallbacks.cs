@@ -159,8 +159,27 @@ public sealed class AgentCallbacks(
   public async Task<GatewayReply<bool>> ChangePowerState(PowerAction action, CancellationToken cancellationToken) =>
     Reply(await power.ChangeState(action));
 
-  public async Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
-    Reply(await wake.SendMagicPacket(macAddress));
+  public async Task<GatewayReply<bool>> SendWakePacket(IReadOnlyList<string> macAddresses, CancellationToken cancellationToken)
+  {
+    // The server sends every address the target is known by in one call, so loop here: one magic packet per MAC.
+    // Accepted when at least one went out; the server only needs one neighbor to reach the target.
+    var sent = false;
+    var lastError = "No magic packet could be sent.";
+    foreach (var macAddress in macAddresses)
+    {
+      var outcome = await wake.SendMagicPacket(macAddress);
+      if (outcome.Succeeded)
+      {
+        sent = true;
+      }
+      else
+      {
+        lastError = outcome.Error;
+      }
+    }
+
+    return sent ? GatewayReply.Accept(true) : GatewayReply.Refuse<bool>(lastError);
+  }
 
   public Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>
     Task.FromResult(GatewayReply.Accept(logs.List()));

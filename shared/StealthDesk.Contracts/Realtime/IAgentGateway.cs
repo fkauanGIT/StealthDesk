@@ -130,10 +130,12 @@ public interface IAgentCallbacks
   Task<GatewayReply<bool>> ChangePowerState(PowerAction action, CancellationToken cancellationToken);
 
   /// <summary>
-  /// Broadcasts a Wake-on-LAN magic packet for <paramref name="macAddress"/> onto this agent's own network, to
-  /// wake another device that shares it. Not the target's own agent: that one is offline, which is why it was asked.
+  /// Broadcasts a Wake-on-LAN magic packet for each of <paramref name="macAddresses"/> onto this agent's own
+  /// network, to wake another device that shares it. Not the target's own agent: that one is offline, which is why
+  /// it was asked. All of the target's addresses are sent in this one call so a neighbor is only contacted once.
+  /// Accepted when at least one packet went out.
   /// </summary>
-  Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken);
+  Task<GatewayReply<bool>> SendWakePacket(IReadOnlyList<string> macAddresses, CancellationToken cancellationToken);
 
   /// <summary>The agent's own log files (its own, and any desktop client session's), grouped by what wrote them.</summary>
   Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken);

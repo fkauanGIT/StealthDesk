@@ -200,7 +200,7 @@ public sealed class UiAgent : IAsyncDisposable
     public Task<GatewayReply<bool>> ChangePowerState(StealthDesk.Contracts.Devices.PowerAction action, CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Refuse<bool>(NoAnswers));
 
-    public Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
+    public Task<GatewayReply<bool>> SendWakePacket(IReadOnlyList<string> macAddresses, CancellationToken cancellationToken) =>
       Task.FromResult(GatewayReply.Refuse<bool>(NoAnswers));
 
     public Task<GatewayReply<IReadOnlyList<StealthDesk.Contracts.Devices.LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>

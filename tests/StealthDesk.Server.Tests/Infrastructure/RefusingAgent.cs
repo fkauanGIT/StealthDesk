@@ -57,7 +57,7 @@ public class RefusingAgent : IAgentCallbacks
   public virtual Task<GatewayReply<bool>> ChangePowerState(PowerAction action, CancellationToken cancellationToken) =>
     Task.FromResult(GatewayReply.Refuse<bool>(NoAnswers));
 
-  public virtual Task<GatewayReply<bool>> SendWakePacket(string macAddress, CancellationToken cancellationToken) =>
+  public virtual Task<GatewayReply<bool>> SendWakePacket(IReadOnlyList<string> macAddresses, CancellationToken cancellationToken) =>
     Task.FromResult(GatewayReply.Refuse<bool>(NoAnswers));
 
   public virtual Task<GatewayReply<IReadOnlyList<LogFileGroup>>> ListLogFiles(CancellationToken cancellationToken) =>
