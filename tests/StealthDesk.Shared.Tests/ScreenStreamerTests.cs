@@ -112,8 +112,12 @@ public sealed class ScreenStreamerTests : IAsyncDisposable
   {
     await StartAsync();
     await NextFrameAsync();
-    _screen.Paint(Primary, new Region(1, 1, 1, 1));
+
+    // Arm the failures before painting: once they are armed no capture can succeed until they pass, so the painted
+    // region can never leave as its own diff frame. Painting first would race the capture loop, which could send the
+    // change before the failures took hold. The point stands either way: a failed capture forces the next frame whole.
     _screen.FailNext(3);
+    _screen.Paint(Primary, new Region(1, 1, 1, 1));
 
     Assert.Equal([new Region(0, 0, 800, 600)], await NextFrameAsync());
     Assert.Equal(2, Frames());
