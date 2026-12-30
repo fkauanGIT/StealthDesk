@@ -1,12 +1,4 @@
-# v1.8.2 — Faster wake
+# vX.Y.Z — Name
 
-## Fixed
-
-- Waking an offline device no longer slows to a crawl when a neighbor on the same network has
-  gone to sleep. Every one of the target's MAC addresses is sent in a single request per
-  neighbor, and the neighbors are asked at once, so an unresponsive one costs about one timeout
-  for the whole request instead of one per neighbor per address.
-
-## Maintenance
-
-- Updated NuGet dependencies.
+What the next release brings, written as each change lands. The heading becomes the release's title: before
+tagging, give it the version, which has to match the tag and Directory.Build.props.
