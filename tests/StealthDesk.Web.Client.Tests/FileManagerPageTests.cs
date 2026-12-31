@@ -1,5 +1,6 @@
 using System.Net;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using StealthDesk.Contracts.Devices;
@@ -324,11 +325,96 @@ public class FileManagerPageTests : BunitContext
     page.WaitForAssertion(() => Assert.Contains("Not found", page.Markup));
   }
 
+  [Fact]
+  public void TheDrivePicker_ListsTheDevicesDrives_AndOpensOneOnClick()
+  {
+    _api.RespondWith(DeviceWithDrives());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.Contains("Empty", page.Markup));
+    // Both drives from the device's inventory show, labelled with their free space.
+    Assert.Contains("120 GB free", page.Markup);
+    Assert.Contains("D: Data", page.Markup);
+
+    _api.RespondWith(new DirectoryListing(@"D:\", Exists: true,
+      [new FileSystemEntry("Projects", IsDirectory: true, SizeBytes: 0, DateTimeOffset.UtcNow)]));
+    page.FindAll("button.sd-chip").Single(x => x.TextContent.Contains("D:")).Click();
+
+    page.WaitForAssertion(() => Assert.Contains("Projects", page.Markup));
+    Assert.Contains(_api.Requests, x => x.Contains(Uri.EscapeDataString(@"D:\")));
+  }
+
+  [Fact]
+  public void ThePathBox_OpensATypedPath()
+  {
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true, []));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.Contains("Empty", page.Markup));
+
+    // A path the drive picker would never list (a USB stick): the box reaches it all the same.
+    _api.RespondWith(new DirectoryListing(@"E:\usb", Exists: true,
+      [new FileSystemEntry("photo.jpg", IsDirectory: false, SizeBytes: 10, DateTimeOffset.UtcNow)]));
+    page.Find("#path-box").Input(@"E:\usb");
+    page.Find("form.sd-path-box").Submit();
+
+    page.WaitForAssertion(() => Assert.Contains("photo.jpg", page.Markup));
+    Assert.Contains(_api.Requests, x => x.Contains(Uri.EscapeDataString(@"E:\usb")));
+  }
+
+  [Fact]
+  public void TheOpenFolderIsTakenFromTheUrl_SoAReloadReturnsToIt()
+  {
+    var nav = Services.GetRequiredService<NavigationManager>();
+    nav.NavigateTo($"devices/{_deviceId}/files?path={Uri.EscapeDataString(@"C:\Users")}");
+
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\Users", Exists: true,
+      [new FileSystemEntry("fkauan", IsDirectory: true, SizeBytes: 0, DateTimeOffset.UtcNow)]));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+
+    // The page opens straight at the folder the URL names, not the root.
+    page.WaitForAssertion(() => Assert.Contains("fkauan", page.Markup));
+    Assert.Contains(_api.Requests, x => x.Contains(Uri.EscapeDataString(@"C:\Users")));
+  }
+
+  [Fact]
+  public void OpeningAFolder_PutsItInTheUrl()
+  {
+    _api.RespondWith(Device());
+    _api.RespondWith(new DirectoryListing(@"C:\", Exists: true,
+      [new FileSystemEntry("Users", IsDirectory: true, SizeBytes: 0, DateTimeOffset.UtcNow)]));
+
+    var page = Render<FileManagerPage>(x => x.Add(p => p.Id, _deviceId));
+    page.WaitForAssertion(() => Assert.Contains("Users", page.Markup));
+
+    _api.RespondWith(new DirectoryListing(@"C:\Users", Exists: true, []));
+    page.FindAll("button").Single(x => x.TextContent.Trim() == "Users").Click();
+
+    var nav = Services.GetRequiredService<NavigationManager>();
+    page.WaitForAssertion(() => Assert.Contains(Uri.EscapeDataString(@"C:\Users"), nav.Uri));
+  }
+
   private DeviceSummary Device() => new()
   {
     Id = _deviceId,
     Name = "FRONT-DESK",
     IsOnline = true,
+  };
+
+  private DeviceSummary DeviceWithDrives() => new()
+  {
+    Id = _deviceId,
+    Name = "FRONT-DESK",
+    IsOnline = true,
+    Disks =
+    [
+      new DiskInfo { Name = @"C:\", Label = "", Format = "NTFS", SizeGb = 256, FreeGb = 120 },
+      new DiskInfo { Name = @"D:\", Label = "Data", Format = "NTFS", SizeGb = 1024, FreeGb = 50 },
+    ],
   };
 
   private sealed class FakeUploadStreaming : IUploadStreaming
