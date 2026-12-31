@@ -32,4 +32,5 @@ public enum IconName
   Grid,
   List,
   Check,
+  Drive,
 }

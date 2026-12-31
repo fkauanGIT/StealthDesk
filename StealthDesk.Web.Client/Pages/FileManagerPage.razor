@@ -10,6 +10,7 @@
 @inject IUploadStreaming Streaming
 @inject ILiveUpdates Live
 @inject IDeviceHub Hub
+@inject NavigationManager Navigation
 
 <PageTitle>Files · @(device?.Name ?? "Device") · StealthDesk</PageTitle>
 
@@ -35,12 +36,34 @@ else
         </div>
     </header>
 
+    <div class="sd-file-locations">
+        @if (device.Disks.Count > 0)
+        {
+            <div class="sd-drive-picker" role="group" aria-label="Drives">
+                @foreach (var disk in device.Disks)
+                {
+                    <button type="button"
+                            class="@(IsCurrentDrive(disk) ? "sd-chip sd-chip--active" : "sd-chip")"
+                            @onclick="() => Navigate(disk.Name)">
+                        <SdIcon Name="IconName.Drive" Size="14" />
+                        @DriveLabel(disk)
+                    </button>
+                }
+            </div>
+        }
+        <form class="sd-path-box" @onsubmit="OpenTypedPath" @onsubmit:preventDefault>
+            <label for="path-box" class="sd-visually-hidden">Open a path</label>
+            <input id="path-box" @bind="typedPath" @bind:event="oninput" placeholder="Open a path, like D:\Projects" />
+            <SdButton Variant="ButtonVariant.Secondary" OnClick="OpenTypedPath">Open</SdButton>
+        </form>
+    </div>
+
     @if (listing is not null)
     {
         <nav aria-label="Path">
             @foreach (var (label, path) in Breadcrumbs(listing.Path))
             {
-                <button type="button" class="sd-link-button" @onclick="() => LoadAsync(path)">@label</button>
+                <button type="button" class="sd-link-button" @onclick="() => Navigate(path)">@label</button>
                 <span aria-hidden="true"> / </span>
             }
         </nav>
@@ -97,7 +120,7 @@ else
                             <td>
                                 @if (entry.IsDirectory)
                                 {
-                                    <button type="button" class="sd-link-button" @onclick="() => LoadAsync(Combine(listing.Path, entry.Name))">
+                                    <button type="button" class="sd-link-button" @onclick="() => Navigate(Combine(listing.Path, entry.Name))">
                                         <SdIcon Name="IconName.Folder" Size="16" />
                                         @entry.Name
                                     </button>
@@ -179,24 +202,94 @@ else
     private FileSystemEntry? deleting;
     private bool deletingBusy;
     private string? deleteError;
+    private string? loadedPath;
+    private string typedPath = string.Empty;
 
     protected override void OnInitialized()
     {
         Live.StateChanged += OnLiveChanged;
+        // The open folder lives in the URL (?path=...), so a reload, Back and a shared link all reopen it. Reacting to
+        // location changes here means every way of navigating — a folder, a breadcrumb, a drive, the path box — is one
+        // code path: change the URL, then load whatever it now points at.
+        Navigation.LocationChanged += OnLocationChanged;
         _ = Live.StartAsync();
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        lookup = await Store.FindAsync(Id);
-        device = lookup.Device;
-        actionsChecked = false;
-        canUpload = false;
-        await CheckActionsAsync();
-        if (device is not null && listing is null)
+        if (lookup is null)
         {
-            await LoadAsync(string.Empty);
+            lookup = await Store.FindAsync(Id);
+            device = lookup.Device;
+            await CheckActionsAsync();
         }
+
+        await LoadForCurrentUrlAsync();
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(async () =>
+        {
+            await LoadForCurrentUrlAsync();
+            StateHasChanged();
+        });
+
+    private void Navigate(string path) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(
+            $"devices/{Id}/files",
+            new Dictionary<string, object?> { ["path"] = string.IsNullOrEmpty(path) ? null : path }));
+
+    private void OpenTypedPath()
+    {
+        var path = typedPath?.Trim();
+        if (!string.IsNullOrEmpty(path))
+        {
+            Navigate(path);
+        }
+    }
+
+    // Loads the folder the URL points at, unless it's already open. Keeps the path box showing where we are.
+    private async Task LoadForCurrentUrlAsync()
+    {
+        if (device is null)
+        {
+            return;
+        }
+
+        var path = CurrentPath();
+        if (path == loadedPath)
+        {
+            return;
+        }
+
+        loadedPath = path;
+        typedPath = path;
+        await LoadAsync(path);
+    }
+
+    // The ?path= value from the current URL, unescaped; empty when there's none (the agent then opens its default root).
+    private string CurrentPath()
+    {
+        var query = new Uri(Navigation.Uri).Query.TrimStart('?');
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.StartsWith("path=", StringComparison.Ordinal))
+            {
+                return Uri.UnescapeDataString(part["path=".Length..]);
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private bool IsCurrentDrive(DiskInfo disk) =>
+        listing is not null && listing.Path.StartsWith(disk.Name, StringComparison.OrdinalIgnoreCase);
+
+    private static string DriveLabel(DiskInfo disk)
+    {
+        var letter = disk.Name.TrimEnd('\\', '/');
+        var name = string.IsNullOrWhiteSpace(disk.Label) ? letter : $"{letter} {disk.Label}";
+        return $"{name} · {disk.FreeGb:0} GB free";
     }
 
     // Asked once the live connection is up, same as every other page gating an action on device.file-manager.write.
@@ -380,7 +473,11 @@ else
         }
     }
 
-    public void Dispose() => Live.StateChanged -= OnLiveChanged;
+    public void Dispose()
+    {
+        Live.StateChanged -= OnLiveChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
 
     private async Task LoadAsync(string path)
     {

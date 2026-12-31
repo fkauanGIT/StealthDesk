@@ -1246,6 +1246,44 @@ a.sd-btn:hover {
   text-decoration: none;
 }
 
+/* ---------- File manager: drive picker and path box ---------- */
+
+.sd-file-locations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sd-space-3);
+  margin-bottom: var(--sd-space-3);
+}
+
+.sd-drive-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sd-space-2);
+}
+
+button.sd-chip {
+  gap: 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sd-chip--active {
+  border-color: var(--sd-accent);
+  color: var(--sd-text);
+}
+
+.sd-path-box {
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-2);
+  margin-left: auto;
+}
+
+.sd-path-box input {
+  min-width: 16rem;
+}
+
 /* ---------- Devices: header, toolbar, grid ---------- */
 
 .sd-page-heading {
